@@ -1,6 +1,6 @@
 import { forwardRef } from "react";
 import { bn, chalanTotals, lineAmount, maunds, type ChalanItem } from "@/lib/chalan-schema";
-// ব্যানারের ছবিটি public/chalan-banner.png এ রাখুন।
+// ব্যানারের ছবি: public/chalan-banner.png
 const bannerUrl = "/chalan-banner.png";
 
 type Props = {

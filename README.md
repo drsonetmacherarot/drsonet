@@ -37,14 +37,9 @@ VITE_SUPABASE_PUBLISHABLE_KEY="sb_publishable_..."
 
 তারপর পরিবর্তনগুলো GitHub রিপোজিটরিতে push করুন।
 
-## ধাপ ৩ — চালানের ব্যানার ছবি যোগ করা (জরুরি)
+## ধাপ ৩ — চালানের ব্যানার
 
-চালান প্রিন্টের উপরের ব্যানার ছবিটি Lovable-এর সার্ভারে ছিল, কোডে ছিল না।
-Lovable সাবস্ক্রিপশন থাকা অবস্থায়ই ছবিটি নামিয়ে নিন:
-
-https://drsonet.lovable.app/__l5e/assets-v1/87beea53-c0e4-49d9-97e6-f62436d9903f/chalan-banner.png
-
-ছবিটি **`public/chalan-banner.png`** নামে প্রজেক্টে রেখে GitHub-এ push করুন।
+ব্যানার ছবি `public/chalan-banner.png` এ যোগ করা আছে। বদলাতে চাইলে একই নামে নতুন ছবি রাখুন।
 
 ## ধাপ ৪ — Cloudflare-এ ওয়েবসাইট চালু করা
 
