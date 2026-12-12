@@ -1,0 +1,2 @@
+ALTER TABLE public.advance_day_entries DROP CONSTRAINT advance_day_entries_field_check;
+ALTER TABLE public.advance_day_entries ADD CONSTRAINT advance_day_entries_field_check CHECK (field IN ('opening_cash', 'cash_sales', 'old_collect', 'advance_collect', 'debt_payment', 'purchase', 'misc', 'extra_1', 'extra_2', 'surplus', 'water', 'total_due'));

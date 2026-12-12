@@ -1,0 +1,195 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796561173771,
+      "tag": "0000_private_accounts_and_permissions",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796562901884,
+      "tag": "0001_working_chalans",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796562961443,
+      "tag": "0002_chalan_auto_number_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796563158618,
+      "tag": "0003_chalan_number_default",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796565410840,
+      "tag": "0004_create_buyer_ledger_directory",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796568744686,
+      "tag": "0005_chalan_print_numbering_fixed_charges",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796569596980,
+      "tag": "0006_daily_chalan_numbering",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796583023143,
+      "tag": "0007_chalan_manual_suit_charge",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796584022857,
+      "tag": "0008_dag_from_chalans",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796584260843,
+      "tag": "0009_admin_chalan_delete",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796586974779,
+      "tag": "0010_daily_manual_expenses",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796664754238,
+      "tag": "0011_remove_suit_allow_blank_chalan_buyer",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796665945627,
+      "tag": "0012_round_tax_labor_up_to_ten",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796881600094,
+      "tag": "0013_staff_access_and_manual_chalan_suit",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796991638093,
+      "tag": "0014_editable_chalan_tax_labor",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797051973344,
+      "tag": "0015_supplier_advance_entries",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797052329726,
+      "tag": "0016_advance_open_to_staff",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797053635665,
+      "tag": "0017_advance_daily_closing_accounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797053678944,
+      "tag": "0018_optimize_advance_day_delete_policy",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797054364491,
+      "tag": "0019_owner_dashboard_totals",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797054465552,
+      "tag": "0020_owner_dashboard_daily_weight_count",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797079248422,
+      "tag": "0021_owner_dashboard_income_and_advance_totals",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797101080054,
+      "tag": "0022_chalan_buyer_cash_collections",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797101197015,
+      "tag": "0023_validate_chalan_cash_links",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797101243974,
+      "tag": "0024_repeatable_manager_cash_additions",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797101418711,
+      "tag": "0025_manager_cash_addition_totals",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797102436239,
+      "tag": "0026_manager_surplus_water_fields",
+      "breakpoints": true
+    }
+  ]
+}

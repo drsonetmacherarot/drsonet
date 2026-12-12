@@ -1,0 +1,2 @@
+DROP POLICY advance_day_delete ON public.advance_day_entries;
+CREATE POLICY advance_day_delete ON public.advance_day_entries FOR DELETE TO authenticated USING ((select public.has_role((select auth.uid()), 'admin')));

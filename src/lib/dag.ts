@@ -1,0 +1,88 @@
+import { normalizeDigits } from "./account-schema";
+
+export const normalizeBuyerName = (name: string) =>
+  normalizeDigits(name).trim().replace(/\s+/g, " ").toLowerCase();
+
+export type DagEntry = { buyer_id: string; entry_date: string; charge: number; paid: number };
+export type DagRow = {
+  buyerId: string;
+  fresh: number;
+  old: Record<string, number>;
+  oldSum: number;
+  credit: number;
+  paidToday: number;
+  total: number;
+  remaining: number;
+};
+const round = (value: number) => Math.round(value * 100) / 100;
+
+/** FIFO: earlier payments settle the oldest unpaid date first. */
+export function computeDag(buyerIds: string[], entries: DagEntry[], date: string) {
+  const rows: DagRow[] = buyerIds.map((buyerId) => {
+    const mine = entries
+      .filter((entry) => entry.buyer_id === buyerId)
+      .sort((a, b) => a.entry_date.localeCompare(b.entry_date));
+    const dues: Array<{ date: string; amount: number }> = [];
+    let credit = 0;
+    for (const entry of mine.filter((e) => e.entry_date < date)) {
+      if (entry.charge > 0) dues.push({ date: entry.entry_date, amount: Number(entry.charge) });
+      credit += Number(entry.paid);
+      for (const due of dues) {
+        const used = Math.min(due.amount, credit);
+        due.amount = round(due.amount - used);
+        credit = round(credit - used);
+      }
+    }
+    const today = mine.find((e) => e.entry_date === date);
+    const fresh = round(Number(today?.charge ?? 0));
+    const paidToday = round(Number(today?.paid ?? 0));
+    const old: Record<string, number> = {};
+    for (const due of dues) if (due.amount > 0) old[due.date] = due.amount;
+    const oldSum = round(Object.values(old).reduce((s, v) => s + v, 0));
+    const total = round(fresh + oldSum - credit);
+    return { buyerId, fresh, old, oldSum, credit, paidToday, total, remaining: round(total - paidToday) };
+  });
+  const columns = [...new Set(rows.flatMap((row) => Object.keys(row.old)))].sort();
+  return { rows, columns };
+}
+
+/** Reflect a new payment in today's দাগ before the saved data returns. */
+export function applyPaymentToEntries(entries: DagEntry[], buyerId: string, date: string, paid: number) {
+  let found = false;
+  const next = entries.map((entry) => {
+    if (entry.buyer_id !== buyerId || entry.entry_date !== date) return entry;
+    found = true;
+    return { ...entry, paid: round(Number(entry.paid) + paid) };
+  });
+  if (!found) next.push({ buyer_id: buyerId, entry_date: date, charge: 0, paid });
+  return next;
+}
+
+function distance(a: string, b: string) {
+  const prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let last = prev[0] ?? 0;
+    prev[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const temp = prev[j] ?? 0;
+      prev[j] = Math.min((prev[j] ?? 0) + 1, (prev[j - 1] ?? 0) + 1, last + (a[i - 1] === b[j - 1] ? 0 : 1));
+      last = temp;
+    }
+  }
+  return prev[b.length] ?? 0;
+}
+
+/** Returns null when the name already exists, else close existing names. */
+export function nearBuyerNames(typed: string, names: string[]) {
+  const key = normalizeBuyerName(typed);
+  if (!key || names.some((name) => normalizeBuyerName(name) === key)) return null;
+  return names
+    .map((name) => ({ name, d: distance(key, normalizeBuyerName(name)) }))
+    .filter((item) => item.d <= 2)
+    .sort((a, b) => a.d - b.d)
+    .slice(0, 3)
+    .map((item) => item.name);
+}
+
+export const money = (value: number) =>
+  value.toLocaleString("bn-BD", { maximumFractionDigits: 2 });

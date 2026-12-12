@@ -1,0 +1,65 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { queryOptions, useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Workspace } from "@/components/workspace";
+import { AdvanceDayClosing } from "@/components/advance-day-closing";
+import { chalanHead } from "@/lib/chalan-queries";
+import { dhakaDate } from "@/lib/chalan-schema";
+import { addManagerCash, getAdvance, saveAdvanceDay } from "@/lib/advance.functions";
+
+const advanceOptions = (date: string) =>
+  queryOptions({ queryKey: ["advance", date], queryFn: () => getAdvance({ data: { date } }) });
+
+export const Route = createFileRoute("/_authenticated/advance")({
+  loader: ({ context }) => context.queryClient.ensureQueryData(advanceOptions(dhakaDate())),
+  head: () => chalanHead("ম্যানাজার", "দৈনিক দিনের হিসাব — হাত লেখা আদায় ও ব্যয়ের হিসাব।"),
+  component: Advance,
+});
+
+function Advance() {
+  const [date, setDate] = useState(dhakaDate());
+  const { data } = useSuspenseQuery(advanceOptions(date));
+  const qc = useQueryClient();
+  const saveDay = useServerFn(saveAdvanceDay);
+  const addCash = useServerFn(addManagerCash);
+  const cashMut = useMutation({
+    mutationFn: addCash,
+    onSuccess: (_, variables) => qc.invalidateQueries({ queryKey: ["advance", variables.data.date] }),
+  });
+  const dayMut = useMutation({
+    mutationFn: saveDay,
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["advance", date] });
+      void qc.invalidateQueries({ queryKey: ["dashboard", "owner"], refetchType: "none" });
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "দিনের হিসাব সংরক্ষণ হয়নি"),
+  });
+  const d = new Date(`${date}T00:00:00`);
+  const heading = `${d.toLocaleDateString("bn-BD", { weekday: "long" })}, ${d.toLocaleDateString("bn-BD")}`;
+
+  return (
+    <Workspace title="ম্যানাজার" caption="দৈনিক হিসাব">
+      <div className="mt-6 grid gap-3 sm:flex sm:items-center">
+        <div className="whitespace-nowrap text-xl font-bold text-primary">{heading}</div>
+        <input
+          type="date"
+          aria-label="তারিখ"
+          className="simple-input w-auto sm:w-48"
+          value={date}
+          onChange={(e) => e.target.value && setDate(e.target.value)}
+        />
+      </div>
+      <AdvanceDayClosing
+        key={date}
+        entries={data.day}
+        chalanCash={data.chalanCash}
+        cashAdditions={data.cashAdditions}
+        cashAdditionsTotal={data.cashAdditionsTotal}
+        onAddCash={(amount) => cashMut.mutateAsync({ data: { id: crypto.randomUUID(), date, amount } })}
+        onSave={(field, amount) => dayMut.mutate({ data: { date, field, amount } })}
+      />
+    </Workspace>
+  );
+}

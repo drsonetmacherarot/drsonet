@@ -1,0 +1,85 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { buyerChalanEntries, buyerSchema } from "./buyer-schema";
+
+export const listBuyers = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data: allowed } = await context.supabase.rpc("has_module_permission", {
+      _module: "buyers",
+      _action: "view",
+    });
+    if (!allowed) throw new Error("খতিয়ান দেখার অনুমতি নেই");
+    const { data, error } = await context.supabase
+      .from("buyers")
+      .select("*")
+      .order("name", { ascending: true });
+    if (error) throw new Error("পাইকারদের তথ্য পাওয়া যায়নি। আবার চেষ্টা করুন");
+    return data ?? [];
+  });
+
+export const saveBuyer = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(buyerSchema)
+  .handler(async ({ context, data }) => {
+    const { data: allowed } = await context.supabase.rpc("has_module_permission", {
+      _module: "buyers",
+      _action: data.id ? "edit" : "create",
+    });
+    if (!allowed) throw new Error("পাইকারের তথ্য সংরক্ষণের অনুমতি নেই");
+    const { id, ...input } = data;
+    const result = id
+      ? await context.supabase
+          .from("buyers")
+          .update(input)
+          .eq("id", id)
+          .select("*")
+          .single()
+      : await context.supabase
+          .from("buyers")
+          .insert({ ...input, created_by: context.userId })
+          .select("*")
+          .single();
+    if (result.error)
+      throw new Error(
+        result.error.code === "23505"
+          ? "এই নামের পাইকার ইতোমধ্যে খতিয়ানে আছেন"
+          : "পাইকারের তথ্য সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন",
+      );
+    return result.data;
+  });
+
+export const getBuyer = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ id: z.uuid() }))
+  .handler(async ({ context, data }) => {
+    const { data: allowed } = await context.supabase.rpc("has_module_permission", {
+      _module: "buyers",
+      _action: "view",
+    });
+    if (!allowed) throw new Error("খতিয়ান দেখার অনুমতি নেই");
+    const buyerResult = await context.supabase
+      .from("buyers")
+      .select("*")
+      .eq("id", data.id)
+      .single();
+    if (buyerResult.error) throw new Error("পাইকারের তথ্য পাওয়া যায়নি অথবা অনুমতি নেই");
+    const chalanResult = await context.supabase
+      .from("chalans")
+      .select("id,number,date,supplier_name,items")
+      .eq("deleted", false)
+      .order("date", { ascending: false })
+      .order("number", { ascending: false });
+    if (chalanResult.error) throw new Error("পাইকারের চালানের তথ্য পাওয়া যায়নি");
+    const payments = await context.supabase
+      .from("buyer_payments")
+      .select("id,date,amount,note")
+      .eq("buyer_id", data.id)
+      .order("date", { ascending: false });
+    return {
+      payments: (payments.data ?? []).map((p) => ({ ...p, amount: Number(p.amount) })),
+      buyer: buyerResult.data,
+      entries: buyerChalanEntries(buyerResult.data.name, chalanResult.data ?? []),
+    };
+  });

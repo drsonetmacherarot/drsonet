@@ -1,0 +1,942 @@
+-- ধ্রুবতারা / drsonet: নতুন Supabase প্রজেক্টের সম্পূর্ণ ডাটাবেস সেটআপ
+-- Supabase Dashboard → SQL Editor → New query তে পুরোটা পেস্ট করে একবার Run করুন।
+-- (drizzle/migrations/ এর 0000–0026 সব মাইগ্রেশন ক্রমানুসারে একত্র করা)
+
+-- ===== 0000_private_accounts_and_permissions =====
+CREATE TYPE public.app_role AS ENUM ('admin','staff');
+CREATE TABLE public.profiles (id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE, name text NOT NULL CHECK(length(name) BETWEEN 2 AND 100), phone text NOT NULL UNIQUE CHECK(phone ~ '^01[3-9][0-9]{8}$'), active boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now());
+GRANT SELECT ON public.profiles TO authenticated; GRANT ALL ON public.profiles TO service_role;
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+CREATE TABLE public.user_roles (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE, role public.app_role NOT NULL, UNIQUE(user_id,role));
+GRANT SELECT ON public.user_roles TO authenticated; GRANT ALL ON public.user_roles TO service_role;
+ALTER TABLE public.user_roles ENABLE ROW LEVEL SECURITY;
+CREATE TABLE public.user_permissions (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE, module text NOT NULL CHECK(module IN ('chalans','dues','buyers','supplier-invoices','suppliers','expenses','advances')), can_view boolean NOT NULL DEFAULT false, can_create boolean NOT NULL DEFAULT false, can_edit boolean NOT NULL DEFAULT false, can_delete boolean NOT NULL DEFAULT false, UNIQUE(user_id,module));
+GRANT SELECT ON public.user_permissions TO authenticated; GRANT ALL ON public.user_permissions TO service_role;
+ALTER TABLE public.user_permissions ENABLE ROW LEVEL SECURITY;
+CREATE TABLE public.activity_log (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid REFERENCES public.profiles(id), action text NOT NULL, table_name text NOT NULL, record_id uuid, created_at timestamptz NOT NULL DEFAULT now());
+GRANT SELECT ON public.activity_log TO authenticated; GRANT ALL ON public.activity_log TO service_role;
+ALTER TABLE public.activity_log ENABLE ROW LEVEL SECURITY;
+CREATE TABLE public.bootstrap_state (id boolean PRIMARY KEY DEFAULT true CHECK(id), claimed boolean NOT NULL DEFAULT false, completed boolean NOT NULL DEFAULT false);
+GRANT ALL ON public.bootstrap_state TO service_role;
+ALTER TABLE public.bootstrap_state ENABLE ROW LEVEL SECURITY;
+INSERT INTO public.bootstrap_state(id) VALUES(true);
+CREATE OR REPLACE FUNCTION public.is_active_user(_user_id uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public AS $$ SELECT EXISTS(SELECT 1 FROM public.profiles WHERE id=_user_id AND active); $$;
+REVOKE EXECUTE ON FUNCTION public.is_active_user(uuid) FROM PUBLIC, anon; GRANT EXECUTE ON FUNCTION public.is_active_user(uuid) TO authenticated,service_role;
+CREATE OR REPLACE FUNCTION public.has_role(_user_id uuid,_role public.app_role) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public AS $$ SELECT public.is_active_user(_user_id) AND EXISTS(SELECT 1 FROM public.user_roles WHERE user_id=_user_id AND role=_role); $$;
+REVOKE EXECUTE ON FUNCTION public.has_role(uuid,public.app_role) FROM PUBLIC,anon; GRANT EXECUTE ON FUNCTION public.has_role(uuid,public.app_role) TO authenticated,service_role;
+CREATE POLICY profiles_read ON public.profiles FOR SELECT TO authenticated USING(public.is_active_user(auth.uid()) AND (id=auth.uid() OR public.has_role(auth.uid(),'admin')));
+CREATE POLICY roles_read ON public.user_roles FOR SELECT TO authenticated USING(public.is_active_user(auth.uid()) AND (user_id=auth.uid() OR public.has_role(auth.uid(),'admin')));
+CREATE POLICY permissions_read ON public.user_permissions FOR SELECT TO authenticated USING(public.is_active_user(auth.uid()) AND (user_id=auth.uid() OR public.has_role(auth.uid(),'admin')));
+CREATE POLICY activity_admin_read ON public.activity_log FOR SELECT TO authenticated USING(public.has_role(auth.uid(),'admin'));
+CREATE OR REPLACE FUNCTION public.has_module_permission(_module text,_action text) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public AS $$ SELECT public.is_active_user(auth.uid()) AND (public.has_role(auth.uid(),'admin') OR (_action <> 'delete' AND EXISTS(SELECT 1 FROM public.user_permissions WHERE user_id=auth.uid() AND module=_module AND CASE _action WHEN 'view' THEN can_view WHEN 'create' THEN can_create WHEN 'edit' THEN can_edit ELSE false END))); $$;
+REVOKE EXECUTE ON FUNCTION public.has_module_permission(text,text) FROM PUBLIC,anon; GRANT EXECUTE ON FUNCTION public.has_module_permission(text,text) TO authenticated,service_role;
+CREATE OR REPLACE FUNCTION public.claim_bootstrap() RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$ BEGIN UPDATE public.bootstrap_state SET claimed=true WHERE id=true AND NOT claimed AND NOT completed AND NOT EXISTS(SELECT 1 FROM public.user_roles WHERE role='admin'); RETURN FOUND; END; $$;
+REVOKE EXECUTE ON FUNCTION public.claim_bootstrap() FROM PUBLIC,anon,authenticated; GRANT EXECUTE ON FUNCTION public.claim_bootstrap() TO service_role;
+CREATE INDEX activity_log_created_idx ON public.activity_log(created_at DESC);
+CREATE OR REPLACE FUNCTION public.create_profile_on_signup() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$ BEGIN INSERT INTO public.profiles(id,name,phone) VALUES(NEW.id,NEW.raw_user_meta_data->>'name',NEW.raw_user_meta_data->>'phone'); RETURN NEW; END; $$;
+CREATE TRIGGER aarat_create_profile AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION public.create_profile_on_signup();
+
+-- ===== 0001_working_chalans =====
+CREATE TABLE public.chalans (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ number integer NOT NULL UNIQUE CHECK (number > 0),
+ date date NOT NULL,
+ supplier_name text NOT NULL CHECK (length(trim(supplier_name)) BETWEEN 1 AND 100),
+ address text NOT NULL DEFAULT '', phone text NOT NULL DEFAULT '',
+ items jsonb NOT NULL CHECK (jsonb_typeof(items)='array' AND jsonb_array_length(items) BETWEEN 1 AND 100),
+ association numeric NOT NULL DEFAULT 0 CHECK(association>=0), tax numeric NOT NULL DEFAULT 0 CHECK(tax>=0), labor numeric NOT NULL DEFAULT 0 CHECK(labor>=0), commission numeric NOT NULL DEFAULT 0 CHECK(commission>=0), extra numeric NOT NULL DEFAULT 0 CHECK(extra>=0), advance numeric NOT NULL DEFAULT 0 CHECK(advance>=0),
+ weight numeric NOT NULL DEFAULT 0, gross numeric NOT NULL DEFAULT 0, expenses numeric NOT NULL DEFAULT 0, net numeric NOT NULL DEFAULT 0,
+ created_by uuid NOT NULL DEFAULT auth.uid() REFERENCES public.profiles(id), deleted boolean NOT NULL DEFAULT false,
+ created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
+);
+GRANT SELECT,INSERT,UPDATE ON public.chalans TO authenticated;
+GRANT ALL ON public.chalans TO service_role;
+ALTER TABLE public.chalans ENABLE ROW LEVEL SECURITY;
+CREATE POLICY chalans_read ON public.chalans FOR SELECT TO authenticated USING (public.has_module_permission('chalans','view'));
+CREATE POLICY chalans_create ON public.chalans FOR INSERT TO authenticated WITH CHECK (public.has_module_permission('chalans','create') AND created_by=auth.uid() AND NOT deleted);
+CREATE POLICY chalans_edit ON public.chalans FOR UPDATE TO authenticated USING(public.has_module_permission('chalans','edit') OR public.has_role(auth.uid(),'admin')) WITH CHECK(public.has_module_permission('chalans','edit') OR public.has_role(auth.uid(),'admin'));
+CREATE FUNCTION public.validate_chalan() RETURNS trigger LANGUAGE plpgsql SET search_path=public AS $$
+DECLARE item jsonb; kg numeric; fraction numeric; rate numeric; exact_amount numeric; rebuilt jsonb := '[]'::jsonb;
+BEGIN
+ IF TG_OP='UPDATE' AND current_user <> 'service_role' THEN
+  IF NEW.created_by IS DISTINCT FROM OLD.created_by THEN RAISE EXCEPTION 'Creator cannot change'; END IF;
+  IF NEW.deleted IS DISTINCT FROM OLD.deleted AND NOT public.has_role(auth.uid(),'admin') THEN RAISE EXCEPTION 'Only admin can delete'; END IF;
+ END IF;
+ IF TG_OP='INSERT' THEN
+  PERFORM pg_advisory_xact_lock(5401001);
+  IF NEW.number IS NULL THEN SELECT coalesce(max(number)+1,5401) INTO NEW.number FROM public.chalans; END IF;
+ END IF;
+ NEW.weight:=0; NEW.gross:=0;
+ FOR item IN SELECT value FROM jsonb_array_elements(NEW.items) LOOP
+  kg:=(item->>'kg')::numeric; fraction:=(item->>'fraction')::numeric; rate:=(item->>'rate')::numeric;
+  IF kg IS NULL OR fraction IS NULL OR rate IS NULL OR kg<0 OR fraction<0 OR fraction>=1 OR kg+fraction<=0 OR rate<=0 OR coalesce(length(trim(item->>'buyer')),0)=0 OR coalesce(length(trim(item->>'fish')),0)=0 THEN RAISE EXCEPTION 'Invalid invoice item'; END IF;
+  exact_amount:=(kg+fraction)*rate;
+  NEW.weight:=NEW.weight+kg+fraction; NEW.gross:=NEW.gross+floor(exact_amount);
+  rebuilt:=rebuilt || jsonb_build_array(item || jsonb_build_object('exact',exact_amount,'total',floor(exact_amount)));
+ END LOOP;
+ NEW.items:=rebuilt; NEW.expenses:=NEW.association+NEW.tax+NEW.labor+NEW.commission+NEW.extra; NEW.net:=NEW.gross-NEW.expenses-NEW.advance; NEW.updated_at:=now();
+ RETURN NEW;
+END; $$;
+CREATE TRIGGER validate_chalan BEFORE INSERT OR UPDATE ON public.chalans FOR EACH ROW EXECUTE FUNCTION public.validate_chalan();
+
+-- ===== 0002_chalan_auto_number_access =====
+ALTER TABLE public.chalans ALTER COLUMN number SET DEFAULT NULL;
+CREATE OR REPLACE FUNCTION public.validate_chalan() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
+DECLARE item jsonb; kg numeric; fraction numeric; rate numeric; exact_amount numeric; rebuilt jsonb := '[]'::jsonb;
+BEGIN
+ IF TG_OP='UPDATE' AND coalesce(auth.role(),'') <> 'service_role' THEN
+  IF NEW.created_by IS DISTINCT FROM OLD.created_by THEN RAISE EXCEPTION 'Creator cannot change'; END IF;
+  IF NEW.deleted IS DISTINCT FROM OLD.deleted AND NOT public.has_role(auth.uid(),'admin') THEN RAISE EXCEPTION 'Only admin can delete'; END IF;
+ END IF;
+ IF TG_OP='INSERT' THEN
+  PERFORM pg_advisory_xact_lock(5401001);
+  IF NEW.number IS NULL THEN SELECT coalesce(max(number)+1,5401) INTO NEW.number FROM public.chalans; END IF;
+ END IF;
+ NEW.weight:=0; NEW.gross:=0;
+ FOR item IN SELECT value FROM jsonb_array_elements(NEW.items) LOOP
+  kg:=(item->>'kg')::numeric; fraction:=(item->>'fraction')::numeric; rate:=(item->>'rate')::numeric;
+  IF kg IS NULL OR fraction IS NULL OR rate IS NULL OR kg<0 OR fraction<0 OR fraction>=1 OR kg+fraction<=0 OR rate<=0 OR coalesce(length(trim(item->>'buyer')),0)=0 OR coalesce(length(trim(item->>'fish')),0)=0 THEN RAISE EXCEPTION 'Invalid invoice item'; END IF;
+  exact_amount:=(kg+fraction)*rate;
+  NEW.weight:=NEW.weight+kg+fraction; NEW.gross:=NEW.gross+floor(exact_amount);
+  rebuilt:=rebuilt || jsonb_build_array(item || jsonb_build_object('exact',exact_amount,'total',floor(exact_amount)));
+ END LOOP;
+ NEW.items:=rebuilt; NEW.expenses:=NEW.association+NEW.tax+NEW.labor+NEW.commission+NEW.extra; NEW.net:=NEW.gross-NEW.expenses-NEW.advance; NEW.updated_at:=now();
+ RETURN NEW;
+END; $$;
+REVOKE ALL ON FUNCTION public.validate_chalan() FROM PUBLIC,anon,authenticated;
+
+-- ===== 0003_chalan_number_default =====
+CREATE FUNCTION public.next_chalan_number() RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$ DECLARE result integer; BEGIN IF NOT public.has_module_permission('chalans','create') AND coalesce(auth.role(),'') <> 'service_role' THEN RAISE EXCEPTION 'Permission denied'; END IF; PERFORM pg_advisory_xact_lock(5401001); SELECT coalesce(max(number)+1,5401) INTO result FROM public.chalans; RETURN result; END; $$;
+REVOKE ALL ON FUNCTION public.next_chalan_number() FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.next_chalan_number() TO authenticated,service_role;
+ALTER TABLE public.chalans ALTER COLUMN number SET DEFAULT public.next_chalan_number();
+
+-- ===== 0004_create_buyer_ledger_directory =====
+CREATE TABLE public.buyers (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name text NOT NULL CHECK (char_length(trim(name)) BETWEEN 1 AND 100),
+  address text NOT NULL DEFAULT '' CHECK (char_length(address) <= 300),
+  phone text NOT NULL DEFAULT '' CHECK (char_length(phone) <= 30),
+  active boolean NOT NULL DEFAULT true,
+  created_by uuid NOT NULL DEFAULT auth.uid() REFERENCES public.profiles(id),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.buyers TO authenticated;
+GRANT ALL ON public.buyers TO service_role;
+ALTER TABLE public.buyers ENABLE ROW LEVEL SECURITY;
+CREATE POLICY buyers_read ON public.buyers FOR SELECT TO authenticated
+  USING (public.has_module_permission('buyers', 'view'));
+CREATE POLICY buyers_create ON public.buyers FOR INSERT TO authenticated
+  WITH CHECK (public.has_module_permission('buyers', 'create') AND created_by = auth.uid() AND active);
+CREATE POLICY buyers_edit ON public.buyers FOR UPDATE TO authenticated
+  USING (public.has_module_permission('buyers', 'edit'))
+  WITH CHECK (public.has_module_permission('buyers', 'edit'));
+CREATE POLICY buyers_delete ON public.buyers FOR DELETE TO authenticated
+  USING (public.has_role(auth.uid(), 'admin'));
+CREATE UNIQUE INDEX buyers_name_unique ON public.buyers (lower(trim(name)));
+CREATE INDEX buyers_created_at_index ON public.buyers (created_at DESC);
+CREATE FUNCTION public.validate_buyer() RETURNS trigger LANGUAGE plpgsql SET search_path = public AS $$
+BEGIN
+  NEW.name := trim(NEW.name);
+  NEW.address := trim(NEW.address);
+  NEW.phone := trim(NEW.phone);
+  NEW.updated_at := now();
+  IF TG_OP = 'UPDATE' AND current_user <> 'service_role' AND NEW.created_by IS DISTINCT FROM OLD.created_by THEN
+    RAISE EXCEPTION 'Creator cannot change';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER validate_buyer BEFORE INSERT OR UPDATE ON public.buyers
+  FOR EACH ROW EXECUTE FUNCTION public.validate_buyer();
+
+-- ===== 0005_chalan_print_numbering_fixed_charges =====
+ALTER TABLE public.chalans ADD COLUMN commission_rate numeric NOT NULL DEFAULT 4;
+ALTER TABLE public.chalans ALTER COLUMN number DROP DEFAULT;
+ALTER TABLE public.chalans ALTER COLUMN number DROP NOT NULL;
+COMMENT ON COLUMN public.chalans.extra IS 'DEPRECATED: always 0';
+COMMENT ON COLUMN public.chalans.advance IS 'DEPRECATED: always 0';
+
+CREATE OR REPLACE FUNCTION public.validate_chalan()
+ RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public'
+AS $function$
+DECLARE item jsonb; kg numeric; fraction numeric; rate numeric; exact_amount numeric; rebuilt jsonb := '[]'::jsonb;
+BEGIN
+ IF TG_OP='UPDATE' AND coalesce(auth.role(),'') <> 'service_role' THEN
+  IF NEW.created_by IS DISTINCT FROM OLD.created_by THEN RAISE EXCEPTION 'Creator cannot change'; END IF;
+  IF NEW.deleted IS DISTINCT FROM OLD.deleted AND NOT public.has_role(auth.uid(),'admin') THEN RAISE EXCEPTION 'Only admin can delete'; END IF;
+ END IF;
+ IF TG_OP='INSERT' THEN NEW.number := NULL;
+ ELSIF coalesce(current_setting('aarat.assign_number', true),'') <> 'on' THEN NEW.number := OLD.number;
+ END IF;
+ IF NEW.commission_rate IS NULL OR NEW.commission_rate < 0 OR NEW.commission_rate > 100 THEN RAISE EXCEPTION 'Invalid commission rate'; END IF;
+ NEW.weight:=0; NEW.gross:=0;
+ FOR item IN SELECT value FROM jsonb_array_elements(NEW.items) LOOP
+  kg:=(item->>'kg')::numeric; fraction:=(item->>'fraction')::numeric; rate:=(item->>'rate')::numeric;
+  IF kg IS NULL OR fraction IS NULL OR rate IS NULL OR kg<0 OR fraction<0 OR fraction>=1 OR kg+fraction<=0 OR rate<=0 OR coalesce(length(trim(item->>'buyer')),0)=0 OR coalesce(length(trim(item->>'fish')),0)=0 THEN RAISE EXCEPTION 'Invalid invoice item'; END IF;
+  exact_amount:=(kg+fraction)*rate;
+  NEW.weight:=NEW.weight+kg+fraction; NEW.gross:=NEW.gross+floor(exact_amount);
+  rebuilt:=rebuilt || jsonb_build_array(item || jsonb_build_object('exact',exact_amount,'total',floor(exact_amount)));
+ END LOOP;
+ NEW.items:=rebuilt;
+ NEW.association:=30;
+ NEW.tax:=floor(NEW.weight/40*20);
+ NEW.labor:=floor(NEW.weight/40*20);
+ NEW.commission:=floor(NEW.gross*NEW.commission_rate/100);
+ NEW.extra:=0; NEW.advance:=0;
+ NEW.expenses:=NEW.association+NEW.tax+NEW.labor+NEW.commission; NEW.net:=NEW.gross-NEW.expenses; NEW.updated_at:=now();
+ RETURN NEW;
+END; $function$;
+
+CREATE OR REPLACE FUNCTION public.assign_chalan_number(_id uuid)
+ RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public'
+AS $function$ DECLARE result integer;
+BEGIN
+ IF NOT public.has_module_permission('chalans','view') THEN RAISE EXCEPTION 'Permission denied'; END IF;
+ PERFORM pg_advisory_xact_lock(5401001);
+ SELECT number INTO result FROM public.chalans WHERE id=_id AND NOT deleted;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Not found'; END IF;
+ IF result IS NOT NULL THEN RETURN result; END IF;
+ SELECT coalesce(max(number)+1,5401) INTO result FROM public.chalans;
+ PERFORM set_config('aarat.assign_number','on',true);
+ UPDATE public.chalans SET number=result WHERE id=_id;
+ PERFORM set_config('aarat.assign_number','off',true);
+ RETURN result;
+END; $function$;
+REVOKE EXECUTE ON FUNCTION public.assign_chalan_number(uuid) FROM public, anon;
+GRANT EXECUTE ON FUNCTION public.assign_chalan_number(uuid) TO authenticated, service_role;
+
+-- ===== 0006_daily_chalan_numbering =====
+ALTER TABLE public.chalans DROP CONSTRAINT IF EXISTS chalans_number_key;
+CREATE UNIQUE INDEX IF NOT EXISTS chalans_date_number_key ON public.chalans(date, number) WHERE number IS NOT NULL;
+CREATE OR REPLACE FUNCTION public.assign_chalan_number(_id uuid)
+ RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public'
+AS $function$ DECLARE result integer; d date;
+BEGIN
+ IF NOT public.has_module_permission('chalans','view') THEN RAISE EXCEPTION 'Permission denied'; END IF;
+ PERFORM pg_advisory_xact_lock(5401001);
+ SELECT number, date INTO result, d FROM public.chalans WHERE id=_id AND NOT deleted;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Not found'; END IF;
+ IF result IS NOT NULL THEN RETURN result; END IF;
+ SELECT coalesce(max(number)+1,1) INTO result FROM public.chalans WHERE date=d AND number <= 10000;
+ IF result > 10000 THEN RAISE EXCEPTION 'Daily chalan limit reached'; END IF;
+ PERFORM set_config('aarat.assign_number','on',true);
+ UPDATE public.chalans SET number=result WHERE id=_id;
+ PERFORM set_config('aarat.assign_number','off',true);
+ RETURN result;
+END; $function$;
+REVOKE EXECUTE ON FUNCTION public.assign_chalan_number(uuid) FROM public, anon;
+GRANT EXECUTE ON FUNCTION public.assign_chalan_number(uuid) TO authenticated, service_role;
+
+-- ===== 0007_chalan_manual_suit_charge =====
+CREATE OR REPLACE FUNCTION public.validate_chalan()
+ RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public'
+AS $function$
+DECLARE item jsonb; kg numeric; fraction numeric; rate numeric; exact_amount numeric; rebuilt jsonb := '[]'::jsonb;
+BEGIN
+ IF TG_OP='UPDATE' AND coalesce(auth.role(),'') <> 'service_role' THEN
+  IF NEW.created_by IS DISTINCT FROM OLD.created_by THEN RAISE EXCEPTION 'Creator cannot change'; END IF;
+  IF NEW.deleted IS DISTINCT FROM OLD.deleted AND NOT public.has_role(auth.uid(),'admin') THEN RAISE EXCEPTION 'Only admin can delete'; END IF;
+ END IF;
+ IF TG_OP='INSERT' THEN NEW.number := NULL;
+ ELSIF coalesce(current_setting('aarat.assign_number', true),'') <> 'on' THEN NEW.number := OLD.number;
+ END IF;
+ IF NEW.commission_rate IS NULL OR NEW.commission_rate < 0 OR NEW.commission_rate > 100 THEN RAISE EXCEPTION 'Invalid commission rate'; END IF;
+ IF NEW.extra IS NULL OR NEW.extra < 0 OR NEW.extra > 100000000 THEN RAISE EXCEPTION 'Invalid suit charge'; END IF;
+ NEW.weight:=0; NEW.gross:=0;
+ FOR item IN SELECT value FROM jsonb_array_elements(NEW.items) LOOP
+  kg:=(item->>'kg')::numeric; fraction:=(item->>'fraction')::numeric; rate:=(item->>'rate')::numeric;
+  IF kg IS NULL OR fraction IS NULL OR rate IS NULL OR kg<0 OR fraction<0 OR fraction>=1 OR kg+fraction<=0 OR rate<=0 OR coalesce(length(trim(item->>'buyer')),0)=0 OR coalesce(length(trim(item->>'fish')),0)=0 THEN RAISE EXCEPTION 'Invalid invoice item'; END IF;
+  exact_amount:=(kg+fraction)*rate;
+  NEW.weight:=NEW.weight+kg+fraction; NEW.gross:=NEW.gross+floor(exact_amount);
+  rebuilt:=rebuilt || jsonb_build_array(item || jsonb_build_object('exact',exact_amount,'total',floor(exact_amount)));
+ END LOOP;
+ NEW.items:=rebuilt;
+ NEW.association:=30;
+ NEW.tax:=floor(NEW.weight/40*20);
+ NEW.labor:=floor(NEW.weight/40*20);
+ NEW.commission:=floor(NEW.gross*NEW.commission_rate/100);
+ NEW.extra:=floor(NEW.extra); NEW.advance:=0;
+ NEW.expenses:=NEW.association+NEW.tax+NEW.labor+NEW.commission+NEW.extra; NEW.net:=NEW.gross-NEW.expenses; NEW.updated_at:=now();
+ RETURN NEW;
+END; $function$;
+COMMENT ON COLUMN public.chalans.extra IS 'Manual সুট charge, included in expenses';
+
+-- ===== 0008_dag_from_chalans =====
+CREATE OR REPLACE FUNCTION public.normalize_buyer_name(_name text) RETURNS text
+LANGUAGE sql IMMUTABLE SET search_path = public AS $$
+  SELECT lower(regexp_replace(translate(btrim(coalesce(_name,'')), '০১২৩৪৫৬৭৮৯', '0123456789'), '\s+', ' ', 'g'))
+$$;
+
+CREATE UNIQUE INDEX IF NOT EXISTS buyers_normalized_name_unique ON public.buyers (public.normalize_buyer_name(name));
+CREATE INDEX IF NOT EXISTS chalans_date_index ON public.chalans (date);
+
+CREATE TABLE public.buyer_payments (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  buyer_id uuid NOT NULL REFERENCES public.buyers(id) ON DELETE CASCADE,
+  date date NOT NULL,
+  amount numeric NOT NULL CHECK (amount > 0 AND amount <= 100000000),
+  note text NOT NULL DEFAULT '' CHECK (char_length(note) <= 200),
+  created_by uuid NOT NULL DEFAULT auth.uid() REFERENCES public.profiles(id),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.buyer_payments TO authenticated;
+GRANT ALL ON public.buyer_payments TO service_role;
+ALTER TABLE public.buyer_payments ENABLE ROW LEVEL SECURITY;
+CREATE INDEX buyer_payments_buyer_date_index ON public.buyer_payments (buyer_id, date);
+CREATE POLICY payments_read ON public.buyer_payments FOR SELECT TO authenticated USING (public.has_module_permission('dues','view'));
+CREATE POLICY payments_create ON public.buyer_payments FOR INSERT TO authenticated WITH CHECK ((public.has_module_permission('dues','create') OR public.has_module_permission('dues','edit')) AND created_by = auth.uid());
+CREATE POLICY payments_edit ON public.buyer_payments FOR UPDATE TO authenticated USING (public.has_module_permission('dues','edit')) WITH CHECK (public.has_module_permission('dues','edit'));
+CREATE POLICY payments_delete ON public.buyer_payments FOR DELETE TO authenticated USING (public.has_role(auth.uid(),'admin'));
+
+CREATE OR REPLACE FUNCTION public.log_buyer_payment() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  INSERT INTO public.activity_log(user_id, action, table_name, record_id)
+  VALUES (auth.uid(), CASE TG_OP WHEN 'INSERT' THEN 'জমা যোগ' WHEN 'UPDATE' THEN 'জমা সম্পাদনা' ELSE 'জমা মুছে ফেলা' END,
+          'buyer_payments', coalesce(NEW.id, OLD.id));
+  RETURN coalesce(NEW, OLD);
+END $$;
+CREATE TRIGGER buyer_payments_log AFTER INSERT OR UPDATE OR DELETE ON public.buyer_payments
+FOR EACH ROW EXECUTE FUNCTION public.log_buyer_payment();
+
+-- Auto-create buyers named in chalan rows.
+CREATE OR REPLACE FUNCTION public.create_chalan_buyers() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  INSERT INTO public.buyers(name, created_by)
+  SELECT DISTINCT ON (public.normalize_buyer_name(i->>'buyer')) regexp_replace(btrim(i->>'buyer'), '\s+', ' ', 'g'), NEW.created_by
+  FROM jsonb_array_elements(NEW.items) i
+  WHERE btrim(coalesce(i->>'buyer','')) <> ''
+    AND NOT EXISTS (SELECT 1 FROM public.buyers b WHERE public.normalize_buyer_name(b.name) = public.normalize_buyer_name(i->>'buyer'))
+  ON CONFLICT DO NOTHING;
+  RETURN NULL;
+END $$;
+CREATE TRIGGER chalans_create_buyers AFTER INSERT OR UPDATE OF items ON public.chalans
+FOR EACH ROW EXECUTE FUNCTION public.create_chalan_buyers();
+
+-- Move chalan rows from one buyer name to another.
+CREATE OR REPLACE FUNCTION public.rewrite_buyer_name(_old text, _new text) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  UPDATE public.chalans c SET items = (
+    SELECT jsonb_agg(CASE WHEN public.normalize_buyer_name(i->>'buyer') = public.normalize_buyer_name(_old)
+                     THEN jsonb_set(i, '{buyer}', to_jsonb(_new)) ELSE i END ORDER BY ord)
+    FROM jsonb_array_elements(c.items) WITH ORDINALITY AS t(i, ord))
+  WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(c.items) i WHERE public.normalize_buyer_name(i->>'buyer') = public.normalize_buyer_name(_old));
+END $$;
+REVOKE EXECUTE ON FUNCTION public.rewrite_buyer_name(text, text) FROM public, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.buyer_renamed() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF public.normalize_buyer_name(NEW.name) IS DISTINCT FROM public.normalize_buyer_name(OLD.name) OR NEW.name <> OLD.name THEN
+    PERFORM public.rewrite_buyer_name(OLD.name, NEW.name);
+  END IF;
+  RETURN NULL;
+END $$;
+CREATE TRIGGER buyers_renamed AFTER UPDATE OF name ON public.buyers
+FOR EACH ROW EXECUTE FUNCTION public.buyer_renamed();
+
+CREATE OR REPLACE FUNCTION public.merge_buyers(_keep uuid, _drop uuid) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE keep_name text; drop_name text;
+BEGIN
+  IF NOT (public.is_active_user(auth.uid()) AND public.has_role(auth.uid(),'admin')) THEN RAISE EXCEPTION 'Only admin can merge'; END IF;
+  IF _keep = _drop THEN RAISE EXCEPTION 'Same buyer'; END IF;
+  SELECT name INTO keep_name FROM public.buyers WHERE id = _keep;
+  SELECT name INTO drop_name FROM public.buyers WHERE id = _drop;
+  IF keep_name IS NULL OR drop_name IS NULL THEN RAISE EXCEPTION 'Buyer not found'; END IF;
+  UPDATE public.buyer_payments SET buyer_id = _keep WHERE buyer_id = _drop;
+  PERFORM public.rewrite_buyer_name(drop_name, keep_name);
+  DELETE FROM public.buyers WHERE id = _drop;
+  INSERT INTO public.activity_log(user_id, action, table_name, record_id) VALUES (auth.uid(), 'পাইকার একত্র', 'buyers', _keep);
+END $$;
+REVOKE EXECUTE ON FUNCTION public.merge_buyers(uuid, uuid) FROM public, anon;
+GRANT EXECUTE ON FUNCTION public.merge_buyers(uuid, uuid) TO authenticated;
+
+-- Per buyer per date: chalan line totals (exact) and payments, up to a date.
+CREATE OR REPLACE FUNCTION public.dag_entries(_until date) RETURNS TABLE(buyer_id uuid, entry_date date, charge numeric, paid numeric)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF NOT public.has_module_permission('dues','view') THEN RAISE EXCEPTION 'No permission'; END IF;
+  RETURN QUERY
+  WITH lines AS (
+    SELECT b.id AS bid, c.date AS d,
+      coalesce((i->>'exact')::numeric, round(((i->>'kg')::numeric + (i->>'fraction')::numeric) * (i->>'rate')::numeric, 8)) AS amt
+    FROM public.chalans c
+    CROSS JOIN LATERAL jsonb_array_elements(c.items) i
+    JOIN public.buyers b ON public.normalize_buyer_name(b.name) = public.normalize_buyer_name(i->>'buyer')
+    WHERE NOT c.deleted AND c.date <= _until
+  ), merged AS (
+    SELECT bid, d, amt, 0::numeric AS p FROM lines
+    UNION ALL
+    SELECT bp.buyer_id, bp.date, 0, bp.amount FROM public.buyer_payments bp WHERE bp.date <= _until
+  )
+  SELECT bid, d, sum(amt), sum(p) FROM merged GROUP BY bid, d;
+END $$;
+REVOKE EXECUTE ON FUNCTION public.dag_entries(date) FROM public, anon;
+GRANT EXECUTE ON FUNCTION public.dag_entries(date) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.dag_lines(_buyer uuid, _from date, _to date)
+RETURNS TABLE(chalan_id uuid, number integer, date date, supplier_name text, fish text, weight numeric, rate numeric, exact numeric)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF NOT (public.has_module_permission('dues','view') OR public.has_module_permission('buyers','view')) THEN RAISE EXCEPTION 'No permission'; END IF;
+  RETURN QUERY
+  SELECT c.id, c.number, c.date, c.supplier_name, i->>'fish',
+    (i->>'kg')::numeric + (i->>'fraction')::numeric, (i->>'rate')::numeric,
+    coalesce((i->>'exact')::numeric, round(((i->>'kg')::numeric + (i->>'fraction')::numeric) * (i->>'rate')::numeric, 8))
+  FROM public.chalans c
+  CROSS JOIN LATERAL jsonb_array_elements(c.items) i
+  JOIN public.buyers b ON b.id = _buyer AND public.normalize_buyer_name(b.name) = public.normalize_buyer_name(i->>'buyer')
+  WHERE NOT c.deleted AND c.date BETWEEN _from AND _to
+  ORDER BY c.date DESC, c.number DESC NULLS LAST;
+END $$;
+REVOKE EXECUTE ON FUNCTION public.dag_lines(uuid, date, date) FROM public, anon;
+GRANT EXECUTE ON FUNCTION public.dag_lines(uuid, date, date) TO authenticated;
+
+-- ===== 0009_admin_chalan_delete =====
+CREATE OR REPLACE FUNCTION public.guard_chalan_delete() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF NEW.deleted IS DISTINCT FROM OLD.deleted THEN
+    IF NOT (public.is_active_user(auth.uid()) AND public.has_role(auth.uid(),'admin')) THEN
+      RAISE EXCEPTION 'Only admin can delete chalans';
+    END IF;
+    INSERT INTO public.activity_log(user_id, action, table_name, record_id)
+    VALUES (auth.uid(), CASE WHEN NEW.deleted THEN 'চালান মুছে ফেলা' ELSE 'চালান ফেরত' END, 'chalans', NEW.id);
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER chalans_guard_delete BEFORE UPDATE OF deleted ON public.chalans
+FOR EACH ROW EXECUTE FUNCTION public.guard_chalan_delete();
+
+-- ===== 0010_daily_manual_expenses =====
+CREATE TABLE public.daily_expenses (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  date date NOT NULL,
+  field text NOT NULL,
+  amount numeric NOT NULL DEFAULT 0,
+  updated_by uuid DEFAULT auth.uid(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (date, field)
+);
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.daily_expenses TO authenticated;
+GRANT ALL ON public.daily_expenses TO service_role;
+ALTER TABLE public.daily_expenses ENABLE ROW LEVEL SECURITY;
+CREATE POLICY expenses_read ON public.daily_expenses FOR SELECT TO authenticated USING (public.has_module_permission('expenses','view'));
+CREATE POLICY expenses_create ON public.daily_expenses FOR INSERT TO authenticated WITH CHECK (public.has_module_permission('expenses','create') OR public.has_module_permission('expenses','edit'));
+CREATE POLICY expenses_edit ON public.daily_expenses FOR UPDATE TO authenticated USING (public.has_module_permission('expenses','edit')) WITH CHECK (public.has_module_permission('expenses','edit'));
+CREATE POLICY expenses_delete ON public.daily_expenses FOR DELETE TO authenticated USING (public.has_role(auth.uid(),'admin'));
+
+-- ===== 0011_remove_suit_allow_blank_chalan_buyer =====
+CREATE OR REPLACE FUNCTION public.validate_chalan()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $function$
+DECLARE item jsonb; kg numeric; fraction numeric; rate numeric; exact_amount numeric; rebuilt jsonb := '[]'::jsonb;
+BEGIN
+ IF TG_OP='UPDATE' AND coalesce(auth.role(),'') <> 'service_role' THEN
+  IF NEW.created_by IS DISTINCT FROM OLD.created_by THEN RAISE EXCEPTION 'Creator cannot change'; END IF;
+  IF NEW.deleted IS DISTINCT FROM OLD.deleted AND NOT public.has_role(auth.uid(),'admin') THEN RAISE EXCEPTION 'Only admin can delete'; END IF;
+ END IF;
+ IF TG_OP='INSERT' THEN NEW.number := NULL;
+ ELSIF coalesce(current_setting('aarat.assign_number', true),'') <> 'on' THEN NEW.number := OLD.number;
+ END IF;
+ IF NEW.commission_rate IS NULL OR NEW.commission_rate < 0 OR NEW.commission_rate > 100 THEN RAISE EXCEPTION 'Invalid commission rate'; END IF;
+ NEW.weight:=0; NEW.gross:=0;
+ FOR item IN SELECT value FROM jsonb_array_elements(NEW.items) LOOP
+  kg:=(item->>'kg')::numeric; fraction:=(item->>'fraction')::numeric; rate:=(item->>'rate')::numeric;
+  IF kg IS NULL OR fraction IS NULL OR rate IS NULL OR kg<0 OR fraction<0 OR fraction>=1 OR kg+fraction<=0 OR rate<=0 OR coalesce(length(trim(item->>'fish')),0)=0 THEN RAISE EXCEPTION 'Invalid invoice item'; END IF;
+  exact_amount:=(kg+fraction)*rate;
+  NEW.weight:=NEW.weight+kg+fraction; NEW.gross:=NEW.gross+floor(exact_amount);
+  rebuilt:=rebuilt || jsonb_build_array(item || jsonb_build_object('exact',exact_amount,'total',floor(exact_amount)));
+ END LOOP;
+ NEW.items:=rebuilt;
+ NEW.association:=30;
+ NEW.tax:=floor(NEW.weight/40*20);
+ NEW.labor:=floor(NEW.weight/40*20);
+ NEW.commission:=floor(NEW.gross*NEW.commission_rate/100);
+ NEW.extra:=0; NEW.advance:=0;
+ NEW.expenses:=NEW.association+NEW.tax+NEW.labor+NEW.commission; NEW.net:=NEW.gross-NEW.expenses; NEW.updated_at:=now();
+ RETURN NEW;
+END; $function$;
+
+UPDATE public.chalans SET extra = 0 WHERE extra <> 0;
+
+-- ===== 0012_round_tax_labor_up_to_ten =====
+CREATE OR REPLACE FUNCTION public.validate_chalan()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public'
+AS $function$
+DECLARE item jsonb; kg numeric; fraction numeric; rate numeric; exact_amount numeric; rebuilt jsonb := '[]'::jsonb;
+BEGIN
+ IF TG_OP='UPDATE' AND coalesce(auth.role(),'') <> 'service_role' THEN
+  IF NEW.created_by IS DISTINCT FROM OLD.created_by THEN RAISE EXCEPTION 'Creator cannot change'; END IF;
+  IF NEW.deleted IS DISTINCT FROM OLD.deleted AND NOT public.has_role(auth.uid(),'admin') THEN RAISE EXCEPTION 'Only admin can delete'; END IF;
+ END IF;
+ IF TG_OP='INSERT' THEN NEW.number := NULL;
+ ELSIF coalesce(current_setting('aarat.assign_number', true),'') <> 'on' THEN NEW.number := OLD.number;
+ END IF;
+ IF NEW.commission_rate IS NULL OR NEW.commission_rate < 0 OR NEW.commission_rate > 100 THEN RAISE EXCEPTION 'Invalid commission rate'; END IF;
+ NEW.weight:=0; NEW.gross:=0;
+ FOR item IN SELECT value FROM jsonb_array_elements(NEW.items) LOOP
+  kg:=(item->>'kg')::numeric; fraction:=(item->>'fraction')::numeric; rate:=(item->>'rate')::numeric;
+  IF kg IS NULL OR fraction IS NULL OR rate IS NULL OR kg<0 OR fraction<0 OR fraction>=1 OR kg+fraction<=0 OR rate<=0 OR coalesce(length(trim(item->>'fish')),0)=0 THEN RAISE EXCEPTION 'Invalid invoice item'; END IF;
+  exact_amount:=(kg+fraction)*rate;
+  NEW.weight:=NEW.weight+kg+fraction; NEW.gross:=NEW.gross+floor(exact_amount);
+  rebuilt:=rebuilt || jsonb_build_array(item || jsonb_build_object('exact',exact_amount,'total',floor(exact_amount)));
+ END LOOP;
+ NEW.items:=rebuilt;
+ NEW.association:=30;
+ NEW.tax:=ceil(round(NEW.weight/40*20, 8)/10)*10;
+ NEW.labor:=NEW.tax;
+ NEW.commission:=floor(NEW.gross*NEW.commission_rate/100);
+ NEW.extra:=0; NEW.advance:=0;
+ NEW.expenses:=NEW.association+NEW.tax+NEW.labor+NEW.commission; NEW.net:=NEW.gross-NEW.expenses; NEW.updated_at:=now();
+ RETURN NEW;
+END; $function$;
+UPDATE public.chalans SET updated_at = now() WHERE deleted = false;
+
+-- ===== 0013_staff_access_and_manual_chalan_suit =====
+UPDATE public.user_permissions AS up
+SET can_view = true, can_create = true, can_edit = true
+FROM public.user_roles AS ur
+WHERE ur.user_id = up.user_id
+  AND ur.role = 'staff'
+  AND up.module IN ('dues', 'buyers', 'chalans', 'supplier-invoices', 'suppliers');
+
+CREATE OR REPLACE FUNCTION public.validate_chalan()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $function$
+DECLARE item jsonb; kg numeric; fraction numeric; rate numeric; exact_amount numeric; rebuilt jsonb := '[]'::jsonb;
+BEGIN
+ IF TG_OP='UPDATE' AND coalesce(auth.role(),'') <> 'service_role' THEN
+  IF NEW.created_by IS DISTINCT FROM OLD.created_by THEN RAISE EXCEPTION 'Creator cannot change'; END IF;
+  IF NEW.deleted IS DISTINCT FROM OLD.deleted AND NOT public.has_role(auth.uid(),'admin') THEN RAISE EXCEPTION 'Only admin can delete'; END IF;
+ END IF;
+ IF TG_OP='INSERT' THEN NEW.number := NULL;
+ ELSIF coalesce(current_setting('aarat.assign_number', true),'') <> 'on' THEN NEW.number := OLD.number;
+ END IF;
+ IF NEW.commission_rate IS NULL OR NEW.commission_rate < 0 OR NEW.commission_rate > 100 THEN RAISE EXCEPTION 'Invalid commission rate'; END IF;
+ NEW.extra := coalesce(NEW.extra, 0);
+ IF NEW.extra < 0 OR NEW.extra > 100000000 THEN RAISE EXCEPTION 'Invalid suit charge'; END IF;
+ NEW.weight:=0; NEW.gross:=0;
+ FOR item IN SELECT value FROM jsonb_array_elements(NEW.items) LOOP
+  kg:=(item->>'kg')::numeric; fraction:=(item->>'fraction')::numeric; rate:=(item->>'rate')::numeric;
+  IF kg IS NULL OR fraction IS NULL OR rate IS NULL OR kg<0 OR fraction<0 OR fraction>=1 OR kg+fraction<=0 OR rate<=0 OR coalesce(length(trim(item->>'fish')),0)=0 THEN RAISE EXCEPTION 'Invalid invoice item'; END IF;
+  exact_amount:=(kg+fraction)*rate;
+  NEW.weight:=NEW.weight+kg+fraction; NEW.gross:=NEW.gross+floor(exact_amount);
+  rebuilt:=rebuilt || jsonb_build_array(item || jsonb_build_object('exact',exact_amount,'total',floor(exact_amount)));
+ END LOOP;
+ NEW.items:=rebuilt;
+ NEW.association:=30;
+ NEW.tax:=ceil(round(NEW.weight/40*20, 8)/10)*10;
+ NEW.labor:=NEW.tax;
+ NEW.commission:=floor(NEW.gross*NEW.commission_rate/100);
+ NEW.advance:=0;
+ NEW.expenses:=NEW.association+NEW.tax+NEW.labor+NEW.commission+NEW.extra;
+ NEW.net:=NEW.gross-NEW.expenses; NEW.updated_at:=now();
+ RETURN NEW;
+END;
+$function$;
+
+-- ===== 0014_editable_chalan_tax_labor =====
+ALTER TABLE public.chalans ADD COLUMN tax_override numeric DEFAULT NULL, ADD COLUMN labor_override numeric DEFAULT NULL;
+ALTER TABLE public.chalans ADD CONSTRAINT chalan_tax_override_valid CHECK (tax_override IS NULL OR (tax_override >= 0 AND tax_override <= 100000000)), ADD CONSTRAINT chalan_labor_override_valid CHECK (labor_override IS NULL OR (labor_override >= 0 AND labor_override <= 100000000));
+CREATE OR REPLACE FUNCTION public.validate_chalan()
+ RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public'
+AS $function$
+DECLARE item jsonb; kg numeric; fraction numeric; rate numeric; exact_amount numeric; rebuilt jsonb := '[]'::jsonb;
+BEGIN
+ IF TG_OP='UPDATE' AND coalesce(auth.role(),'') <> 'service_role' THEN
+  IF NEW.created_by IS DISTINCT FROM OLD.created_by THEN RAISE EXCEPTION 'Creator cannot change'; END IF;
+  IF NEW.deleted IS DISTINCT FROM OLD.deleted AND NOT public.has_role(auth.uid(),'admin') THEN RAISE EXCEPTION 'Only admin can delete'; END IF;
+ END IF;
+ IF TG_OP='INSERT' THEN NEW.number := NULL;
+ ELSIF coalesce(current_setting('aarat.assign_number', true),'') <> 'on' THEN NEW.number := OLD.number;
+ END IF;
+ IF NEW.commission_rate IS NULL OR NEW.commission_rate < 0 OR NEW.commission_rate > 100 THEN RAISE EXCEPTION 'Invalid commission rate'; END IF;
+ NEW.extra := coalesce(NEW.extra, 0);
+ IF NEW.extra < 0 OR NEW.extra > 100000000 THEN RAISE EXCEPTION 'Invalid suit charge'; END IF;
+ NEW.weight:=0; NEW.gross:=0;
+ FOR item IN SELECT value FROM jsonb_array_elements(NEW.items) LOOP
+  kg:=(item->>'kg')::numeric; fraction:=(item->>'fraction')::numeric; rate:=(item->>'rate')::numeric;
+  IF kg IS NULL OR fraction IS NULL OR rate IS NULL OR kg<0 OR fraction<0 OR fraction>=1 OR kg+fraction<=0 OR rate<=0 OR coalesce(length(trim(item->>'fish')),0)=0 THEN RAISE EXCEPTION 'Invalid invoice item'; END IF;
+  exact_amount:=(kg+fraction)*rate;
+  NEW.weight:=NEW.weight+kg+fraction; NEW.gross:=NEW.gross+floor(exact_amount);
+  rebuilt:=rebuilt || jsonb_build_array(item || jsonb_build_object('exact',exact_amount,'total',floor(exact_amount)));
+ END LOOP;
+ NEW.items:=rebuilt;
+ NEW.association:=30;
+ NEW.tax:=coalesce(NEW.tax_override, ceil(round(NEW.weight/40*20, 8)/10)*10);
+ NEW.labor:=coalesce(NEW.labor_override, ceil(round(NEW.weight/40*20, 8)/10)*10);
+ NEW.commission:=floor(NEW.gross*NEW.commission_rate/100);
+ NEW.advance:=0;
+ NEW.expenses:=NEW.association+NEW.tax+NEW.labor+NEW.commission+NEW.extra;
+ NEW.net:=NEW.gross-NEW.expenses; NEW.updated_at:=now();
+ RETURN NEW;
+END;
+$function$;
+
+-- ===== 0015_supplier_advance_entries =====
+CREATE TABLE public.advance_entries (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ date date NOT NULL,
+ supplier text NOT NULL,
+ field text NOT NULL,
+ amount numeric NOT NULL DEFAULT 0 CHECK (amount >= 0 AND amount <= 100000000),
+ updated_by uuid,
+ updated_at timestamptz NOT NULL DEFAULT now(),
+ UNIQUE (date, supplier, field)
+);
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.advance_entries TO authenticated;
+GRANT ALL ON public.advance_entries TO service_role;
+ALTER TABLE public.advance_entries ENABLE ROW LEVEL SECURITY;
+CREATE POLICY advance_read ON public.advance_entries FOR SELECT TO authenticated USING (public.has_module_permission('expenses','view'));
+CREATE POLICY advance_create ON public.advance_entries FOR INSERT TO authenticated WITH CHECK (public.has_module_permission('expenses','create') OR public.has_module_permission('expenses','edit'));
+CREATE POLICY advance_edit ON public.advance_entries FOR UPDATE TO authenticated USING (public.has_module_permission('expenses','edit')) WITH CHECK (public.has_module_permission('expenses','edit'));
+CREATE POLICY advance_delete ON public.advance_entries FOR DELETE TO authenticated USING (public.has_role(auth.uid(),'admin'));
+
+-- ===== 0016_advance_open_to_staff =====
+DROP POLICY advance_read ON public.advance_entries;
+DROP POLICY advance_create ON public.advance_entries;
+DROP POLICY advance_edit ON public.advance_entries;
+CREATE POLICY advance_read ON public.advance_entries FOR SELECT TO authenticated USING ((select public.is_active_user((select auth.uid()))));
+CREATE POLICY advance_create ON public.advance_entries FOR INSERT TO authenticated WITH CHECK ((select public.is_active_user((select auth.uid()))));
+CREATE POLICY advance_edit ON public.advance_entries FOR UPDATE TO authenticated USING ((select public.is_active_user((select auth.uid())))) WITH CHECK ((select public.is_active_user((select auth.uid()))));
+
+-- ===== 0017_advance_daily_closing_accounts =====
+CREATE TABLE public.advance_day_entries (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  date date NOT NULL,
+  field text NOT NULL CHECK (field IN ('opening_cash', 'cash_sales', 'old_collect', 'advance_collect', 'debt_payment', 'purchase', 'misc', 'extra_1', 'extra_2', 'total_due')),
+  amount numeric NOT NULL DEFAULT 0 CHECK (amount >= 0 AND amount <= 100000000),
+  updated_by uuid,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (date, field)
+);
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.advance_day_entries TO authenticated;
+GRANT ALL ON public.advance_day_entries TO service_role;
+ALTER TABLE public.advance_day_entries ENABLE ROW LEVEL SECURITY;
+CREATE POLICY advance_day_read ON public.advance_day_entries FOR SELECT TO authenticated USING ((select public.is_active_user((select auth.uid()))));
+CREATE POLICY advance_day_create ON public.advance_day_entries FOR INSERT TO authenticated WITH CHECK ((select public.is_active_user((select auth.uid()))));
+CREATE POLICY advance_day_edit ON public.advance_day_entries FOR UPDATE TO authenticated USING ((select public.is_active_user((select auth.uid())))) WITH CHECK ((select public.is_active_user((select auth.uid()))));
+CREATE POLICY advance_day_delete ON public.advance_day_entries FOR DELETE TO authenticated USING (public.has_role(auth.uid(), 'admin'));
+
+-- ===== 0018_optimize_advance_day_delete_policy =====
+DROP POLICY advance_day_delete ON public.advance_day_entries;
+CREATE POLICY advance_day_delete ON public.advance_day_entries FOR DELETE TO authenticated USING ((select public.has_role((select auth.uid()), 'admin')));
+
+-- ===== 0019_owner_dashboard_totals =====
+CREATE OR REPLACE FUNCTION public.owner_dashboard_summary()
+RETURNS TABLE(
+  total_weight numeric,
+  chalan_count bigint,
+  total_income numeric,
+  chalan_expenses numeric,
+  today_income numeric,
+  today_chalan_expenses numeric,
+  manual_expenses numeric,
+  today_manual_expenses numeric
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $function$
+DECLARE
+  dhaka_today date := (now() AT TIME ZONE 'Asia/Dhaka')::date;
+BEGIN
+  IF NOT public.has_role(auth.uid(), 'admin') THEN
+    RAISE EXCEPTION 'Only admin can view owner dashboard';
+  END IF;
+
+  RETURN QUERY
+  WITH c AS (
+    SELECT
+      coalesce(sum(weight), 0)::numeric AS weight,
+      count(*)::bigint AS count,
+      coalesce(sum(gross), 0)::numeric AS income,
+      coalesce(sum(expenses), 0)::numeric AS expenses,
+      coalesce(sum(gross) FILTER (WHERE date = dhaka_today), 0)::numeric AS day_income,
+      coalesce(sum(expenses) FILTER (WHERE date = dhaka_today), 0)::numeric AS day_expenses
+    FROM public.chalans
+    WHERE NOT deleted
+  ), m AS (
+    SELECT
+      coalesce(sum(amount), 0)::numeric AS expenses,
+      coalesce(sum(amount) FILTER (WHERE date = dhaka_today), 0)::numeric AS day_expenses
+    FROM public.daily_expenses
+  )
+  SELECT
+    c.weight,
+    c.count,
+    c.income,
+    c.expenses,
+    c.day_income,
+    c.day_expenses,
+    m.expenses,
+    m.day_expenses
+  FROM c, m;
+END;
+$function$;
+
+REVOKE EXECUTE ON FUNCTION public.owner_dashboard_summary() FROM public, anon;
+GRANT EXECUTE ON FUNCTION public.owner_dashboard_summary() TO authenticated, service_role;
+
+-- ===== 0020_owner_dashboard_daily_weight_count =====
+CREATE OR REPLACE FUNCTION public.owner_dashboard_summary()
+RETURNS TABLE(
+  total_weight numeric,
+  chalan_count bigint,
+  total_income numeric,
+  chalan_expenses numeric,
+  today_income numeric,
+  today_chalan_expenses numeric,
+  manual_expenses numeric,
+  today_manual_expenses numeric
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $function$
+DECLARE
+  dhaka_today date := (now() AT TIME ZONE 'Asia/Dhaka')::date;
+BEGIN
+  IF NOT public.has_role(auth.uid(), 'admin') THEN
+    RAISE EXCEPTION 'Only admin can view owner dashboard';
+  END IF;
+
+  RETURN QUERY
+  WITH c AS (
+    SELECT
+      coalesce(sum(weight) FILTER (WHERE date = dhaka_today), 0)::numeric AS weight,
+      count(*) FILTER (WHERE date = dhaka_today)::bigint AS count,
+      coalesce(sum(gross), 0)::numeric AS income,
+      coalesce(sum(expenses), 0)::numeric AS expenses,
+      coalesce(sum(gross) FILTER (WHERE date = dhaka_today), 0)::numeric AS day_income,
+      coalesce(sum(expenses) FILTER (WHERE date = dhaka_today), 0)::numeric AS day_expenses
+    FROM public.chalans
+    WHERE NOT deleted
+  ), m AS (
+    SELECT
+      coalesce(sum(amount), 0)::numeric AS expenses,
+      coalesce(sum(amount) FILTER (WHERE date = dhaka_today), 0)::numeric AS day_expenses
+    FROM public.daily_expenses
+  )
+  SELECT
+    c.weight,
+    c.count,
+    c.income,
+    c.expenses,
+    c.day_income,
+    c.day_expenses,
+    m.expenses,
+    m.day_expenses
+  FROM c, m;
+END;
+$function$;
+
+REVOKE EXECUTE ON FUNCTION public.owner_dashboard_summary() FROM public, anon;
+GRANT EXECUTE ON FUNCTION public.owner_dashboard_summary() TO authenticated, service_role;
+
+-- ===== 0021_owner_dashboard_income_and_advance_totals =====
+CREATE OR REPLACE FUNCTION public.owner_dashboard_summary()
+RETURNS TABLE(
+  total_weight numeric,
+  chalan_count bigint,
+  total_income numeric,
+  chalan_expenses numeric,
+  today_income numeric,
+  today_chalan_expenses numeric,
+  manual_expenses numeric,
+  today_manual_expenses numeric
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $function$
+DECLARE
+  dhaka_today date := (now() AT TIME ZONE 'Asia/Dhaka')::date;
+BEGIN
+  IF NOT public.has_role(auth.uid(), 'admin') THEN
+    RAISE EXCEPTION 'Only admin can view owner dashboard';
+  END IF;
+
+  RETURN QUERY
+  WITH c AS (
+    SELECT
+      coalesce(sum(weight) FILTER (WHERE date = dhaka_today), 0)::numeric AS weight,
+      count(*) FILTER (WHERE date = dhaka_today)::bigint AS count,
+      coalesce(sum(expenses), 0)::numeric AS income,
+      coalesce(sum(expenses) FILTER (WHERE date = dhaka_today), 0)::numeric AS day_income
+    FROM public.chalans
+    WHERE NOT deleted
+  ), m AS (
+    SELECT
+      coalesce(sum(amount), 0)::numeric AS expenses,
+      coalesce(sum(amount) FILTER (WHERE date = dhaka_today), 0)::numeric AS day_expenses
+    FROM public.daily_expenses
+  )
+  SELECT
+    c.weight,
+    c.count,
+    c.income,
+    0::numeric,
+    c.day_income,
+    0::numeric,
+    m.expenses,
+    m.day_expenses
+  FROM c, m;
+END;
+$function$;
+
+REVOKE EXECUTE ON FUNCTION public.owner_dashboard_summary() FROM public, anon;
+GRANT EXECUTE ON FUNCTION public.owner_dashboard_summary() TO authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION public.owner_dashboard_advance_summary()
+RETURNS TABLE(
+  advance_income numeric,
+  today_advance_income numeric,
+  advance_expenses numeric,
+  today_advance_expenses numeric
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $function$
+DECLARE
+  dhaka_today date := (now() AT TIME ZONE 'Asia/Dhaka')::date;
+BEGIN
+  IF NOT public.has_role(auth.uid(), 'admin') THEN
+    RAISE EXCEPTION 'Only admin can view owner dashboard';
+  END IF;
+
+  RETURN QUERY
+  WITH e AS (
+    SELECT
+      coalesce(sum(amount) FILTER (WHERE field IN ('cash_today', 'old_collect', 'advance_collect')), 0)::numeric AS income,
+      coalesce(sum(amount) FILTER (WHERE date = dhaka_today AND field IN ('cash_today', 'old_collect', 'advance_collect')), 0)::numeric AS day_income,
+      coalesce(sum(amount) FILTER (WHERE field IN ('advance_paid', 'misc')), 0)::numeric AS expenses,
+      coalesce(sum(amount) FILTER (WHERE date = dhaka_today AND field IN ('advance_paid', 'misc')), 0)::numeric AS day_expenses
+    FROM public.advance_entries
+  ), d AS (
+    SELECT
+      coalesce(sum(amount) FILTER (WHERE field IN ('cash_sales', 'old_collect', 'advance_collect')), 0)::numeric AS income,
+      coalesce(sum(amount) FILTER (WHERE date = dhaka_today AND field IN ('cash_sales', 'old_collect', 'advance_collect')), 0)::numeric AS day_income,
+      coalesce(sum(amount) FILTER (WHERE field IN ('debt_payment', 'purchase', 'misc')), 0)::numeric AS expenses,
+      coalesce(sum(amount) FILTER (WHERE date = dhaka_today AND field IN ('debt_payment', 'purchase', 'misc')), 0)::numeric AS day_expenses
+    FROM public.advance_day_entries
+  )
+  SELECT
+    e.income + d.income,
+    e.day_income + d.day_income,
+    e.expenses + d.expenses,
+    e.day_expenses + d.day_expenses
+  FROM e, d;
+END;
+$function$;
+
+REVOKE EXECUTE ON FUNCTION public.owner_dashboard_advance_summary() FROM public, anon;
+GRANT EXECUTE ON FUNCTION public.owner_dashboard_advance_summary() TO authenticated, service_role;
+
+-- ===== 0022_chalan_buyer_cash_collections =====
+ALTER TABLE public.buyer_payments ADD COLUMN chalan_id uuid REFERENCES public.chalans(id);
+CREATE UNIQUE INDEX buyer_payments_chalan_buyer_idx ON public.buyer_payments (chalan_id, buyer_id) WHERE chalan_id IS NOT NULL;
+CREATE INDEX buyer_payments_chalan_cash_date_idx ON public.buyer_payments (date) WHERE chalan_id IS NOT NULL;
+CREATE OR REPLACE FUNCTION public.get_chalan_cash(_id uuid)
+RETURNS TABLE(buyer_id uuid, name text, amount numeric, payment_date date)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+ IF NOT public.has_module_permission('chalans','view') THEN RAISE EXCEPTION 'Permission denied'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.chalans WHERE id=_id AND NOT deleted) THEN RAISE EXCEPTION 'Chalan not found'; END IF;
+ RETURN QUERY SELECT b.id, b.name, coalesce(p.amount,0), p.date
+ FROM public.buyers b LEFT JOIN public.buyer_payments p ON p.buyer_id=b.id AND p.chalan_id=_id
+ WHERE EXISTS(SELECT 1 FROM public.chalans c CROSS JOIN LATERAL jsonb_array_elements(c.items) i WHERE c.id=_id AND public.normalize_buyer_name(i->>'buyer')=public.normalize_buyer_name(b.name)) OR p.id IS NOT NULL
+ ORDER BY b.name;
+END $$;
+CREATE OR REPLACE FUNCTION public.save_chalan_cash(_id uuid, _buyer uuid, _amount numeric)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE c public.chalans; existing_id uuid;
+BEGIN
+ IF NOT public.has_module_permission('chalans','edit') THEN RAISE EXCEPTION 'Permission denied'; END IF;
+ IF _amount IS NULL OR _amount < 0 OR _amount > 100000000 OR _amount::text IN ('NaN','Infinity','-Infinity') THEN RAISE EXCEPTION 'Invalid amount'; END IF;
+ SELECT * INTO c FROM public.chalans WHERE id=_id AND NOT deleted FOR UPDATE;
+ IF NOT FOUND OR c.number IS NULL THEN RAISE EXCEPTION 'Only printed chalans accept cash'; END IF;
+ SELECT id INTO existing_id FROM public.buyer_payments WHERE chalan_id=_id AND buyer_id=_buyer;
+ IF existing_id IS NULL AND NOT EXISTS(SELECT 1 FROM public.buyers b CROSS JOIN LATERAL jsonb_array_elements(c.items) i WHERE b.id=_buyer AND public.normalize_buyer_name(b.name)=public.normalize_buyer_name(i->>'buyer')) THEN RAISE EXCEPTION 'Buyer not in chalan'; END IF;
+ IF _amount=0 THEN
+  IF existing_id IS NOT NULL THEN
+   IF NOT public.has_role(auth.uid(),'admin') THEN RAISE EXCEPTION 'Only admin can delete payment'; END IF;
+   DELETE FROM public.buyer_payments WHERE id=existing_id;
+  END IF;
+ ELSIF existing_id IS NOT NULL THEN
+  UPDATE public.buyer_payments SET amount=_amount WHERE id=existing_id;
+ ELSE
+  INSERT INTO public.buyer_payments(buyer_id,chalan_id,date,amount,note,created_by)
+  VALUES(_buyer,_id,(now() AT TIME ZONE 'Asia/Dhaka')::date,_amount,'চালান থেকে নগদ গ্রহণ',auth.uid());
+ END IF;
+END $$;
+CREATE OR REPLACE FUNCTION public.chalan_cash_total(_date date)
+RETURNS numeric LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+ IF NOT public.is_active_user(auth.uid()) THEN RAISE EXCEPTION 'Permission denied'; END IF;
+ RETURN (SELECT coalesce(sum(amount),0) FROM public.buyer_payments WHERE date=_date AND chalan_id IS NOT NULL);
+END $$;
+REVOKE ALL ON FUNCTION public.get_chalan_cash(uuid), public.save_chalan_cash(uuid,uuid,numeric), public.chalan_cash_total(date) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.get_chalan_cash(uuid), public.save_chalan_cash(uuid,uuid,numeric), public.chalan_cash_total(date) TO authenticated, service_role;
+
+-- ===== 0023_validate_chalan_cash_links =====
+CREATE OR REPLACE FUNCTION public.validate_chalan_cash_link()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+ IF TG_OP='UPDATE' AND NEW.chalan_id IS DISTINCT FROM OLD.chalan_id THEN RAISE EXCEPTION 'Payment chalan cannot change'; END IF;
+ IF TG_OP='INSERT' AND NEW.chalan_id IS NOT NULL THEN
+  IF NOT public.has_module_permission('chalans','edit') THEN RAISE EXCEPTION 'Permission denied'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM public.chalans c JOIN public.buyers b ON b.id=NEW.buyer_id CROSS JOIN LATERAL jsonb_array_elements(c.items) i WHERE c.id=NEW.chalan_id AND NOT c.deleted AND c.number IS NOT NULL AND public.normalize_buyer_name(b.name)=public.normalize_buyer_name(i->>'buyer')) THEN RAISE EXCEPTION 'Invalid chalan buyer'; END IF;
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER buyer_payments_validate_chalan BEFORE INSERT OR UPDATE ON public.buyer_payments FOR EACH ROW EXECUTE FUNCTION public.validate_chalan_cash_link();
+
+-- ===== 0024_repeatable_manager_cash_additions =====
+CREATE TABLE public.advance_cash_additions (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ date date NOT NULL,
+ amount numeric NOT NULL CHECK (amount > 0 AND amount <= 100000000),
+ created_by uuid NOT NULL DEFAULT auth.uid() REFERENCES public.profiles(id),
+ created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX advance_cash_additions_date_idx ON public.advance_cash_additions(date, created_at);
+CREATE INDEX advance_cash_additions_creator_idx ON public.advance_cash_additions(created_by);
+GRANT SELECT, INSERT, DELETE ON public.advance_cash_additions TO authenticated;
+GRANT ALL ON public.advance_cash_additions TO service_role;
+ALTER TABLE public.advance_cash_additions ENABLE ROW LEVEL SECURITY;
+CREATE POLICY cash_additions_read ON public.advance_cash_additions FOR SELECT TO authenticated USING ((select public.is_active_user((select auth.uid()))));
+CREATE POLICY cash_additions_create ON public.advance_cash_additions FOR INSERT TO authenticated WITH CHECK ((select public.is_active_user((select auth.uid()))) AND created_by=(select auth.uid()));
+CREATE POLICY cash_additions_delete ON public.advance_cash_additions FOR DELETE TO authenticated USING ((select public.has_role((select auth.uid()),'admin')));
+
+-- ===== 0025_manager_cash_addition_totals =====
+CREATE OR REPLACE FUNCTION public.manager_cash_addition_total(_date date)
+RETURNS numeric LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+ IF NOT public.is_active_user(auth.uid()) THEN RAISE EXCEPTION 'Permission denied'; END IF;
+ RETURN (SELECT coalesce(sum(amount),0) FROM public.advance_cash_additions WHERE date=_date);
+END $$;
+REVOKE ALL ON FUNCTION public.manager_cash_addition_total(date) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.manager_cash_addition_total(date) TO authenticated, service_role;
+
+-- ===== 0026_manager_surplus_water_fields =====
+ALTER TABLE public.advance_day_entries DROP CONSTRAINT advance_day_entries_field_check;
+ALTER TABLE public.advance_day_entries ADD CONSTRAINT advance_day_entries_field_check CHECK (field IN ('opening_cash', 'cash_sales', 'old_collect', 'advance_collect', 'debt_payment', 'purchase', 'misc', 'extra_1', 'extra_2', 'surplus', 'water', 'total_due'));
+

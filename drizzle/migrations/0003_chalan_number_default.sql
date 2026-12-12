@@ -1,0 +1,4 @@
+CREATE FUNCTION public.next_chalan_number() RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$ DECLARE result integer; BEGIN IF NOT public.has_module_permission('chalans','create') AND coalesce(auth.role(),'') <> 'service_role' THEN RAISE EXCEPTION 'Permission denied'; END IF; PERFORM pg_advisory_xact_lock(5401001); SELECT coalesce(max(number)+1,5401) INTO result FROM public.chalans; RETURN result; END; $$;
+REVOKE ALL ON FUNCTION public.next_chalan_number() FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.next_chalan_number() TO authenticated,service_role;
+ALTER TABLE public.chalans ALTER COLUMN number SET DEFAULT public.next_chalan_number();
