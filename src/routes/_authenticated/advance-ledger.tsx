@@ -1,12 +1,20 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { keepPreviousData, queryOptions, useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { NotebookText } from "lucide-react";
 import { Workspace } from "@/components/workspace";
 import { chalanHead } from "@/lib/chalan-queries";
 import { bn, dhakaDate } from "@/lib/chalan-schema";
-import { getAdvanceLedger } from "@/lib/advance.functions";
-import { monthStart, splitLedger, type LedgerEntry } from "@/lib/advance-ledger";
+import { LEDGER_NAMES_LIST, LedgerTable } from "@/components/advance-ledger-table";
+import { getAdvanceLedger, updateAdvanceLedgerEntry } from "@/lib/advance.functions";
+import { monthStart, splitLedger } from "@/lib/advance-ledger";
 
 const ledgerOptions = (from: string, to: string) =>
   queryOptions({
@@ -24,58 +32,6 @@ export const Route = createFileRoute("/_authenticated/advance-ledger")({
   component: AdvanceLedger,
 });
 
-const showDate = (date: string) => new Date(`${date}T00:00:00`).toLocaleDateString("bn-BD");
-
-function LedgerTable({
-  title,
-  rows,
-  total,
-  empty,
-}: {
-  title: string;
-  rows: LedgerEntry[];
-  total: number;
-  empty: string;
-}) {
-  return (
-    <section aria-label={title} className="mt-6 rounded-xl border bg-card p-4 shadow-sm sm:p-6">
-      <h2 className="text-xl font-bold text-primary">{title}</h2>
-      {rows.length ? (
-        <div className="invoice-table-scroll mt-4">
-          <table className="data-table min-w-[640px]">
-            <thead>
-              <tr>
-                {["ক্রমিক নং", "নাম", "ঠিকানা", "তারিখ", "টাকার পরিমাণ"].map((l) => (
-                  <th key={l}>{l}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r, i) => (
-                <tr key={r.id}>
-                  <td>{bn(i + 1)}</td>
-                  <td className="font-semibold">{r.name}</td>
-                  <td>{r.address || "—"}</td>
-                  <td className="whitespace-nowrap">{showDate(r.date)}</td>
-                  <td>৳ {bn(r.amount)}</td>
-                </tr>
-              ))}
-              <tr className="font-bold">
-                <td colSpan={4} className="text-right">
-                  মোট
-                </td>
-                <td>৳ {bn(total)}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <p className="mt-4 text-muted-foreground">{empty}</p>
-      )}
-    </section>
-  );
-}
-
 function AdvanceLedger() {
   const today = dhakaDate();
   const [from, setFrom] = useState(monthStart(today));
@@ -91,6 +47,20 @@ function AdvanceLedger() {
     enabled: Boolean(valid),
   });
   const ledger = splitLedger(data, search);
+  const names = [...new Set(data.map((r) => r.name))].sort((a, b) => a.localeCompare(b, "bn"));
+  const qc = useQueryClient();
+  const update = useServerFn(updateAdvanceLedgerEntry);
+  const editMut = useMutation({
+    mutationFn: update,
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["advance-ledger"] });
+      // The ম্যানাজার sheet lists the same lines; the owner dashboard sums them.
+      void qc.invalidateQueries({ queryKey: ["advance"] });
+      void qc.invalidateQueries({ queryKey: ["dashboard", "owner"], refetchType: "none" });
+    },
+  });
+  const onEdit = (id: string, amount: number, party: string) =>
+    editMut.mutateAsync({ data: { id, amount, party } });
 
   return (
     <Workspace title="অগ্রিম খাতা" caption="ম্যানাজার পেজের অগ্রিম প্রদান ও অগ্রিম আদায়">
@@ -158,15 +128,22 @@ function AdvanceLedger() {
             rows={ledger.paid}
             total={ledger.paidTotal}
             empty="কোনো অগ্রিম প্রদান নেই"
+            onEdit={onEdit}
           />
           <LedgerTable
             title="অগ্রিম আদায়"
             rows={ledger.collected}
             total={ledger.collectedTotal}
             empty="কোনো অগ্রিম আদায় নেই"
+            onEdit={onEdit}
           />
         </>
       )}
+      <datalist id={LEDGER_NAMES_LIST}>
+        {names.map((n) => (
+          <option key={n} value={n} />
+        ))}
+      </datalist>
     </Workspace>
   );
 }

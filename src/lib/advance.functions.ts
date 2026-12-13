@@ -154,3 +154,38 @@ export const getAdvanceLedger = createServerFn({ method: "GET" })
     if (error) throw new Error("অগ্রিম খাতা দেখার অনুমতি নেই অথবা তথ্য পাওয়া যায়নি");
     return rows.map((r) => ({ ...r, amount: Number(r.amount) }));
   });
+
+/** অগ্রিম খাতা: fix a wrong অগ্রিম প্রদান / আদায় line (amount and supplier name). */
+export const updateAdvanceLedgerEntry = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    z.object({
+      id: z.uuid(),
+      amount: z.number().finite().positive("টাকার পরিমাণ শূন্যের বেশি দিন").max(100000000),
+      party: z
+        .string()
+        .transform(cleanName)
+        .pipe(z.string().min(1, "সাপ্লাইয়ারের নাম লিখুন").max(200)),
+    }),
+  )
+  .handler(async ({ context, data }) => {
+    const { data: found, error: readError } = await context.supabase
+      .from("advance_entries")
+      .select("field")
+      .eq("id", data.id)
+      .maybeSingle();
+    if (readError || !found || !isNamedAdvanceField(found.field))
+      throw new Error("লেনদেনটি পাওয়া যায়নি");
+    const { data: updated, error } = await context.supabase
+      .from("advance_entries")
+      .update({
+        amount: data.amount,
+        party: data.party,
+        updated_by: context.userId,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", data.id)
+      .select("id");
+    if (error || !updated?.length) throw new Error("এডিট সংরক্ষণ হয়নি অথবা অনুমতি নেই");
+    return { ok: true };
+  });
