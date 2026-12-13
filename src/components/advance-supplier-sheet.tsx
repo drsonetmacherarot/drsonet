@@ -11,7 +11,6 @@ import {
   newEntryField,
   type NamedAdvanceBase,
   parseAdvanceAmount,
-  supplierSheetTotals,
 } from "@/lib/advance";
 import { bn } from "@/lib/chalan-schema";
 
@@ -157,7 +156,6 @@ export function AdvanceSupplierSheet({
   onAddEntry = () => Promise.resolve(),
 }: Props) {
   const rows = buildSupplierRows(chalans, entries);
-  const totals = supplierSheetTotals(rows);
   // New বক্সিস boxes not yet saved, per supplier.
   const [pending, setPending] = useState<Record<string, string[]>>({});
   const save = (supplier: string, field: string, amount: number) =>
@@ -290,21 +288,6 @@ export function AdvanceSupplierSheet({
                   </tr>
                 );
               })}
-              <tr className="font-bold">
-                {ADVANCE_NAMED_FIELDS.map(([k], i) => (
-                  <td key={k}>
-                    {i === 0 && <span className="block text-xs">মোট</span>}
-                    {bn(totals.fields[k] ?? 0)}
-                  </td>
-                ))}
-                {ADVANCE_MISC_FIELDS.map(([k]) => (
-                  <td key={k}>{bn(totals.fields[k] ?? 0)}</td>
-                ))}
-                <td>{bn(totals.misc)}</td>
-                {ADVANCE_AFTER_FIELDS.map(([k]) => (
-                  <td key={k}>{bn(totals.fields[k] ?? 0)}</td>
-                ))}
-              </tr>
             </tbody>
           </table>
           <datalist id={PAID_NAMES_LIST}>
