@@ -11,7 +11,7 @@ describe("বিক্রেতাদের হিসাব table", () => {
         onSave={onSave}
       />,
     );
-    for (const h of ["অগ্রিম প্রদান", "বিবিধ", "গ্রামীণ", "A/V"])
+    for (const h of ["অগ্রিম প্রদান", "বিবিধ", "গ্রামীণ"])
       expect(screen.getAllByText(h).length).toBeGreaterThan(0);
     for (const h of ["বিক্রেতার নাম", "কাঁচা দাম", "পাকা দাম"])
       expect(screen.queryByText(h)).toBeNull();
@@ -24,10 +24,10 @@ describe("বিক্রেতাদের হিসাব table", () => {
     fireEvent.blur(fresh[0]!);
     expect(onSave).toHaveBeenCalledWith("দৈনিক", expect.stringMatching(/^boxys:/), 40);
 
-    const cash = screen.getByLabelText("O/P");
+    const cash = screen.getByLabelText("গ্রামীণ");
     fireEvent.change(cash, { target: { value: "1000" } });
     fireEvent.blur(cash);
-    expect(onSave).toHaveBeenCalledWith("দৈনিক", "op", 1000);
+    expect(onSave).toHaveBeenCalledWith("দৈনিক", "grameen", 1000);
     expect(screen.getByLabelText("বক্সিস 1")).toHaveValue("50");
   });
 
@@ -49,7 +49,7 @@ describe("বিক্রেতাদের হিসাব table", () => {
     );
     expect(heads.slice(0, 2)).toEqual(["অগ্রিম প্রদান", "অগ্রিম আদায়"]);
     expect(heads).not.toContain("পুর্বের জের আদায়");
-    expect(heads).not.toContain("আজকের নগদ");
+    for (const h of ["আজকের নগদ", "O/P", "A/V"]) expect(heads).not.toContain(h);
     // One row for the day plus the মোট row; অগ্রিম প্রদান total includes every ইনপুট line.
     const body = container.querySelectorAll("tbody tr");
     expect(body).toHaveLength(2);
@@ -109,6 +109,6 @@ describe("বিক্রেতাদের হিসাব: one row per day", (
 
   it("shows the row on a day without chalans", () => {
     render(<AdvanceSupplierSheet entries={[]} onSave={vi.fn()} />);
-    expect(screen.getByLabelText("O/P")).toBeInTheDocument();
+    expect(screen.getByLabelText("গ্রামীণ")).toBeInTheDocument();
   });
 });

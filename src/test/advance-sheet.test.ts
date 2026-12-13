@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  ADVANCE_AFTER_FIELDS,
   ADVANCE_NAMED_FIELDS,
   ADVANCE_MISC_FIELDS,
   buildSupplierRows,
@@ -24,7 +23,6 @@ describe("বিক্রেতাদের হিসাব (advance supplier sh
     { supplier: "রহিম", field: "boxys:mj4abc55", amount: 0 },
     { supplier: "রহিম", field: "breakfast", amount: 20 },
     { supplier: "রহিম", field: "grameen", amount: 5 },
-    { supplier: "রহিম", field: "op", amount: 700 },
     { supplier: "রহিম", field: "gross", amount: 99999 },
     { supplier: "আলী", field: "advance_collect", amount: 300, party: "করিম" },
   ];
@@ -40,7 +38,6 @@ describe("বিক্রেতাদের হিসাব (advance supplier sh
       "ক্যাশব্যাক",
       "গ্রামীণ",
     ]);
-    expect(ADVANCE_AFTER_FIELDS.map(([, l]) => l)).toEqual(["O/P", "A/V"]);
     expect(ADVANCE_NAMED_FIELDS.map(([, l]) => l)).toEqual(["অগ্রিম প্রদান", "অগ্রিম আদায়"]);
   });
   it("sums কাঁচা and পাকা দাম per supplier from that day's chalans", () => {
@@ -50,7 +47,7 @@ describe("বিক্রেতাদের হিসাব (advance supplier sh
   it("keeps repeated বক্সিস entries in the order added, hides zeroed ones, and totals বিবিধ", () => {
     expect(rahim.boxys.map((b) => b.amount)).toEqual([50, 30]);
     expect(rahim.miscTotal).toBe(105);
-    expect(rahim.values).toMatchObject({ advance_paid: 1000, breakfast: 20, op: 700 });
+    expect(rahim.values).toMatchObject({ advance_paid: 1000, breakfast: 20 });
   });
   it("ignores old hand-typed কাঁচা/পাকা values and keeps suppliers that only have typed entries", () => {
     expect(rahim.values["gross"]).toBeUndefined();
@@ -66,7 +63,6 @@ describe("বিক্রেতাদের হিসাব (advance supplier sh
     expect(t.fields).toMatchObject({
       advance_paid: 1000,
       boxys: 80,
-      op: 700,
       advance_collect: 300,
     });
   });
@@ -116,8 +112,8 @@ describe("বিক্রেতাদের হিসাব (advance supplier sh
   });
 });
 
-describe("আজকের নগদ removed from বিক্রেতাদের হিসাব", () => {
-  it("no longer accepts the field", () => {
-    expect(isAdvanceField("cash_today")).toBe(false);
+describe("আজকের নগদ, O/P, A/V removed from বিক্রেতাদের হিসাব", () => {
+  it("no longer accepts the fields", () => {
+    for (const f of ["cash_today", "op", "av"]) expect(isAdvanceField(f)).toBe(false);
   });
 });

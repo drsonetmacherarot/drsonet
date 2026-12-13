@@ -2,7 +2,6 @@ import { useState, type KeyboardEvent } from "react";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import {
-  ADVANCE_AFTER_FIELDS,
   ADVANCE_MISC_FIELDS,
   ADVANCE_NAMED_FIELDS,
   ADVANCE_PAID_FIELD,
@@ -181,7 +180,7 @@ export function AdvanceSupplierSheet({
       </p>
       {
         <div className="invoice-table-scroll mt-4">
-          <table className="data-table min-w-[1500px] text-sm">
+          <table className="data-table min-w-[1100px] text-sm">
             <thead>
               <tr>
                 {ADVANCE_NAMED_FIELDS.map(([k, l]) => (
@@ -192,11 +191,6 @@ export function AdvanceSupplierSheet({
                 <th colSpan={ADVANCE_MISC_FIELDS.length + 1} className="text-center">
                   বিবিধ
                 </th>
-                {ADVANCE_AFTER_FIELDS.map(([k, l]) => (
-                  <th key={k} rowSpan={2}>
-                    {l}
-                  </th>
-                ))}
               </tr>
               <tr>
                 {ADVANCE_MISC_FIELDS.map(([k, l]) => (
@@ -279,7 +273,6 @@ export function AdvanceSupplierSheet({
                     </td>
                     {otherMisc.map(([k, l]) => single(k, l))}
                     <td className="bg-secondary font-semibold">{bn(r.miscTotal)}</td>
-                    {ADVANCE_AFTER_FIELDS.map(([k, l]) => single(k, l))}
                   </tr>
                 );
               })}
@@ -294,9 +287,6 @@ export function AdvanceSupplierSheet({
                   <td key={k}>{bn(totals.fields[k] ?? 0)}</td>
                 ))}
                 <td>{bn(totals.misc)}</td>
-                {ADVANCE_AFTER_FIELDS.map(([k]) => (
-                  <td key={k}>{bn(totals.fields[k] ?? 0)}</td>
-                ))}
               </tr>
             </tbody>
           </table>

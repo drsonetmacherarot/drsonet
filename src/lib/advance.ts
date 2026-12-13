@@ -31,15 +31,10 @@ export const namedAdvanceBase = (field: string): NamedAdvanceBase | null => {
     : null;
 };
 export const isNamedAdvanceField = (field: string) => namedAdvanceBase(field) !== null;
-export const ADVANCE_AFTER_FIELDS = [
-  ["op", "O/P"],
-  ["av", "A/V"],
-] as const;
 const SINGLE_FIELDS: ReadonlySet<string> = new Set([
   ADVANCE_PAID_FIELD[0],
   ADVANCE_COLLECT_FIELD[0],
   ...ADVANCE_MISC_FIELDS.filter(([k]) => k !== "boxys").map(([k]) => k),
-  ...ADVANCE_AFTER_FIELDS.map(([k]) => k),
 ]);
 const BOXYS_PATTERN = /^boxys:[a-z0-9]{6,16}$/;
 export const isBoxysField = (field: string) => BOXYS_PATTERN.test(field);
@@ -130,7 +125,7 @@ export function buildDaySheetRow(entries: SheetEntry[]): SupplierRow {
 export function supplierSheetTotals(rows: SupplierRow[]) {
   const sum = (pick: (r: SupplierRow) => number) => round(rows.reduce((s, r) => s + pick(r), 0));
   const fields: Record<string, number> = {};
-  for (const [k] of [...ADVANCE_NAMED_FIELDS, ...ADVANCE_MISC_FIELDS, ...ADVANCE_AFTER_FIELDS])
+  for (const [k] of [...ADVANCE_NAMED_FIELDS, ...ADVANCE_MISC_FIELDS])
     fields[k] =
       k === "boxys"
         ? sum((r) => r.boxys.reduce((s, b) => s + b.amount, 0))
