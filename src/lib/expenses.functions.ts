@@ -8,7 +8,7 @@ export const getExpenses = createServerFn({ method: "GET" })
   .handler(async ({ context, data }) => {
     const [y, m] = data.month.split("-").map(Number);
     const end = new Date(Date.UTC(y ?? 2000, m ?? 1, 0)).toISOString().slice(0, 10);
-    const [exp, ch] = await Promise.all([
+    const [exp, ch, adv] = await Promise.all([
       context.supabase
         .from("daily_expenses")
         .select("date,field,amount")
@@ -20,10 +20,19 @@ export const getExpenses = createServerFn({ method: "GET" })
         .eq("deleted", false)
         .gte("date", `${data.month}-01`)
         .lte("date", end),
+      context.supabase
+        .from("advance_entries")
+        .select("date,field,amount")
+        .gte("date", `${data.month}-01`)
+        .lte("date", end),
     ]);
-    if (exp.error || ch.error)
+    if (exp.error || ch.error || adv.error)
       throw new Error("আয় ব্যয় দেখার অনুমতি নেই অথবা তথ্য পাওয়া যায়নি");
-    return { manual: exp.data.map((e) => ({ ...e, amount: Number(e.amount) })), chalans: ch.data };
+    return {
+      manual: exp.data.map((e) => ({ ...e, amount: Number(e.amount) })),
+      chalans: ch.data,
+      advance: adv.data.map((e) => ({ ...e, amount: Number(e.amount) })),
+    };
   });
 
 export const saveExpense = createServerFn({ method: "POST" })

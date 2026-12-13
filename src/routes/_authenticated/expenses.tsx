@@ -7,13 +7,22 @@ import { Workspace } from "@/components/workspace";
 import { chalanHead } from "@/lib/chalan-queries";
 import { bn, dhakaDate } from "@/lib/chalan-schema";
 import { getExpenses, saveExpense } from "@/lib/expenses.functions";
-import { CHALAN_COLUMNS, CHALAN_FED_COLUMNS, MANUAL_COLUMNS, chalanDaily, monthDays } from "@/lib/expenses";
+import {
+  CHALAN_COLUMNS,
+  CHALAN_FED_COLUMNS,
+  MANUAL_COLUMNS,
+  advanceDaily,
+  chalanDaily,
+  isAdvanceFedColumn,
+  monthDays,
+} from "@/lib/expenses";
 
 const expensesOptions = (month: string) =>
   queryOptions({ queryKey: ["expenses", month], queryFn: () => getExpenses({ data: { month } }) });
 
 export const Route = createFileRoute("/_authenticated/expenses")({
-  loader: ({ context }) => context.queryClient.ensureQueryData(expensesOptions(dhakaDate().slice(0, 7))),
+  loader: ({ context }) =>
+    context.queryClient.ensureQueryData(expensesOptions(dhakaDate().slice(0, 7))),
   head: () => chalanHead("আয় ব্যয়", "মাসিক আয় ব্যয়ের হিসাব, চালান থেকে স্বয়ংক্রিয়।"),
   component: Expenses,
 });
@@ -33,36 +42,74 @@ function Expenses() {
   });
   const days = monthDays(month);
   const daily = chalanDaily(data.chalans, month);
+  const fromAdvance = advanceDaily(data.advance, month);
   const manual = new Map(data.manual.map((e) => [`${e.date}|${e.field}`, e.amount]));
-  const colTotal = (k: string, chalan: boolean) =>
-    days.reduce((s, d) => s + (chalan ? (daily.get(d)?.[k as "gross"] ?? 0) : (manual.get(`${d}|${k}`) ?? 0)), 0);
-  const label = new Date(`${month}-01T00:00:00`).toLocaleDateString("bn-BD", { month: "long", year: "numeric" });
+  /** Value of a column on a day: chalan-summed, manager-summed, or typed. */
+  const cell = (k: string, d: string) =>
+    CHALAN_FED_COLUMNS.has(k) || CHALAN_COLUMNS.some(([c]) => c === k)
+      ? (daily.get(d)?.[k as "gross"] ?? 0)
+      : isAdvanceFedColumn(k)
+        ? (fromAdvance.get(d)?.[k] ?? 0)
+        : (manual.get(`${d}|${k}`) ?? 0);
+  const colTotal = (k: string) => Math.round(days.reduce((s, d) => s + cell(k, d), 0) * 100) / 100;
+  const autoColumn = (k: string) => CHALAN_FED_COLUMNS.has(k) || isAdvanceFedColumn(k);
+  const label = new Date(`${month}-01T00:00:00`).toLocaleDateString("bn-BD", {
+    month: "long",
+    year: "numeric",
+  });
 
   return (
     <Workspace title="আয় ব্যয়" caption={label}>
       <div className="mt-6 flex items-center gap-3">
-        <input type="month" aria-label="মাস" className="simple-input w-auto" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
+        <input
+          type="month"
+          aria-label="মাস"
+          className="simple-input w-auto"
+          value={month}
+          onChange={(e) => e.target.value && setMonth(e.target.value)}
+        />
       </div>
       <div className="invoice-table-scroll mt-4">
         <table className="data-table min-w-[2600px] text-sm">
           <thead>
             <tr>
-              <th>ক্রম</th><th>তারিখ</th>
-              {CHALAN_COLUMNS.map(([k, l]) => <th key={k} className="bg-secondary">{l}</th>)}
-              {MANUAL_COLUMNS.map(([k, l]) => <th key={k} className={CHALAN_FED_COLUMNS.has(k) ? "bg-secondary" : undefined}>{l}</th>)}
+              <th>ক্রম</th>
+              <th>তারিখ</th>
+              {CHALAN_COLUMNS.map(([k, l]) => (
+                <th key={k} className="bg-secondary">
+                  {l}
+                </th>
+              ))}
+              {MANUAL_COLUMNS.map(([k, l]) => (
+                <th key={k} className={autoColumn(k) ? "bg-secondary" : undefined}>
+                  {l}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
             {days.map((d, i) => (
               <tr key={d}>
                 <td>{bn(i + 1)}</td>
-                <td className="whitespace-nowrap">{new Date(`${d}T00:00:00`).toLocaleDateString("bn-BD")}</td>
-                {CHALAN_COLUMNS.map(([k]) => <td key={k}>{bn(daily.get(d)?.[k] ?? 0)}</td>)}
+                <td className="whitespace-nowrap">
+                  {new Date(`${d}T00:00:00`).toLocaleDateString("bn-BD")}
+                </td>
+                {CHALAN_COLUMNS.map(([k]) => (
+                  <td key={k}>{bn(daily.get(d)?.[k] ?? 0)}</td>
+                ))}
                 {MANUAL_COLUMNS.map(([k, l]) => {
-                  if (CHALAN_FED_COLUMNS.has(k))
+                  if (autoColumn(k))
                     return (
-                      <td key={k} className="bg-secondary" title="প্রিন্ট করা চালানের সুট থেকে স্বয়ংক্রিয়">
-                        {bn(daily.get(d)?.[k as "extra"] ?? 0)}
+                      <td
+                        key={k}
+                        className="bg-secondary"
+                        title={
+                          CHALAN_FED_COLUMNS.has(k)
+                            ? "প্রিন্ট করা চালানের সুট থেকে স্বয়ংক্রিয়"
+                            : "ম্যানাজার পাতার বিক্রেতাদের হিসাব থেকে স্বয়ংক্রিয়"
+                        }
+                      >
+                        {bn(cell(k, d))}
                       </td>
                     );
                   const v = manual.get(`${d}|${k}`) ?? 0;
@@ -75,9 +122,12 @@ function Expenses() {
                         className="simple-input w-20 px-1 py-1 text-right"
                         defaultValue={v ? String(v) : ""}
                         onBlur={(e) => {
-                          const raw = e.target.value.replace(/[০-৯]/g, (c) => String("০১২৩৪৫৬৭৮৯".indexOf(c))).trim();
+                          const raw = e.target.value
+                            .replace(/[০-৯]/g, (c) => String("০১২৩৪৫৬৭৮৯".indexOf(c)))
+                            .trim();
                           const n = raw === "" ? 0 : Number(raw);
-                          if (!Number.isFinite(n) || n < 0) return void toast.error("সঠিক অঙ্ক দিন");
+                          if (!Number.isFinite(n) || n < 0)
+                            return void toast.error("সঠিক অঙ্ক দিন");
                           if (n !== v) mut.mutate({ data: { date: d, field: k, amount: n } });
                         }}
                       />
@@ -88,8 +138,12 @@ function Expenses() {
             ))}
             <tr className="font-bold">
               <td colSpan={2}>মোট</td>
-              {CHALAN_COLUMNS.map(([k]) => <td key={k}>{bn(colTotal(k, true))}</td>)}
-              {MANUAL_COLUMNS.map(([k]) => <td key={k}>{bn(colTotal(k, CHALAN_FED_COLUMNS.has(k)))}</td>)}
+              {CHALAN_COLUMNS.map(([k]) => (
+                <td key={k}>{bn(colTotal(k))}</td>
+              ))}
+              {MANUAL_COLUMNS.map(([k]) => (
+                <td key={k}>{bn(colTotal(k))}</td>
+              ))}
             </tr>
           </tbody>
         </table>

@@ -31,10 +31,45 @@ export const MANUAL_COLUMNS = [
   ["rpp", "R.P.P"],
   ["ndp", "N.D.P"],
 ] as const;
+/** আয় ব্যয় column ← ম্যানাজার বিক্রেতাদের হিসাব বিবিধ field. These columns are summed per day from advance_entries, not typed. */
+export const ADVANCE_FED_COLUMNS = {
+  boxys: "boxys",
+  breakfast: "breakfast",
+  ap: "association",
+  rp: "tax",
+  cb: "cashback",
+  van: "grameen",
+} as const satisfies Record<string, string>;
+export type AdvanceFedKey = keyof typeof ADVANCE_FED_COLUMNS;
+export const isAdvanceFedColumn = (key: string): key is AdvanceFedKey => key in ADVANCE_FED_COLUMNS;
+
+/** Sums the বিক্রেতাদের হিসাব বিবিধ amounts per date into their আয় ব্যয় columns (all বক্সিস entries go to বক্সিস). */
+export function advanceDaily(
+  entries: Array<{ date: string; field: string; amount: number | string }>,
+  month: string,
+) {
+  const byField = new Map<string, AdvanceFedKey>(
+    Object.entries(ADVANCE_FED_COLUMNS).map(([col, field]) => [field, col as AdvanceFedKey]),
+  );
+  const out = new Map<string, Record<AdvanceFedKey, number>>();
+  for (const e of entries) {
+    if (!e.date.startsWith(month)) continue;
+    const col = e.field.startsWith("boxys:") ? "boxys" : byField.get(e.field);
+    if (!col || e.field === "boxys") continue;
+    const d = out.get(e.date) ?? { boxys: 0, breakfast: 0, ap: 0, rp: 0, cb: 0, van: 0 };
+    d[col] = Math.round((d[col] + Number(e.amount)) * 100) / 100;
+    out.set(e.date, d);
+  }
+  return out;
+}
+
 /** Columns shown among the manual ones but summed from chalans (সুট is entered on printed chalans). */
 export const CHALAN_FED_COLUMNS: ReadonlySet<string> = new Set(["extra"]);
 export type ChalanKey = (typeof CHALAN_COLUMNS)[number][0] | "extra";
-type ChalanRow = { date: string; extra?: number | string } & Record<(typeof CHALAN_COLUMNS)[number][0], number | string>;
+type ChalanRow = { date: string; extra?: number | string } & Record<
+  (typeof CHALAN_COLUMNS)[number][0],
+  number | string
+>;
 
 /** Sums chalan figures per date for a month (YYYY-MM). */
 export function chalanDaily(chalans: ChalanRow[], month: string) {

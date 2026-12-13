@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHALAN_COLUMNS, CHALAN_FED_COLUMNS, MANUAL_COLUMNS, chalanDaily } from "@/lib/expenses";
+import { ADVANCE_FED_COLUMNS, CHALAN_COLUMNS, CHALAN_FED_COLUMNS, MANUAL_COLUMNS, advanceDaily, chalanDaily } from "@/lib/expenses";
 
 const row = {
   date: "2026-12-12",
@@ -30,5 +30,39 @@ describe("আয় ব্যয়ের সুট", () => {
     expect(CHALAN_COLUMNS).toContainEqual(["expenses", "মোট খরচ"]);
     const daily = chalanDaily([row, row], "2026-12");
     expect(daily.get("2026-12-12")?.expenses).toBe(540);
+  });
+});
+
+describe("ম্যানাজারের বিবিধ → আয় ব্যয়", () => {
+  it("maps each বিবিধ field to the requested আয় ব্যয় column", () => {
+    const label = (k: string) => MANUAL_COLUMNS.find(([key]) => key === k)?.[1];
+    expect(Object.entries(ADVANCE_FED_COLUMNS).map(([col, field]) => [field, label(col)])).toEqual([
+      ["boxys", "বক্সিস"],
+      ["breakfast", "নাস্তা"],
+      ["association", "A.P"],
+      ["tax", "R.P"],
+      ["cashback", "C/B"],
+      ["grameen", "ভ্যান"],
+    ]);
+  });
+  it("sums all suppliers' amounts per day, every বক্সিস entry included", () => {
+    const daily = advanceDaily(
+      [
+        { date: "2026-12-12", field: "boxys:00mj4abc12", amount: 50 },
+        { date: "2026-12-12", field: "boxys:00mj4abc99", amount: 30 },
+        { date: "2026-12-12", field: "breakfast", amount: 20 },
+        { date: "2026-12-12", field: "association", amount: "15" },
+        { date: "2026-12-12", field: "tax", amount: 10 },
+        { date: "2026-12-12", field: "cashback", amount: 7 },
+        { date: "2026-12-12", field: "grameen", amount: 5 },
+        { date: "2026-12-12", field: "grameen", amount: 5 },
+        { date: "2026-12-12", field: "advance_paid", amount: 1000 },
+        { date: "2026-12-12", field: "cash_today", amount: 700 },
+        { date: "2026-11-30", field: "breakfast", amount: 99 },
+      ],
+      "2026-12",
+    );
+    expect(daily.get("2026-12-12")).toEqual({ boxys: 80, breakfast: 20, ap: 15, rp: 10, cb: 7, van: 10 });
+    expect(daily.has("2026-11-30")).toBe(false);
   });
 });
