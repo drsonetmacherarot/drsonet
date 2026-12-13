@@ -12,6 +12,7 @@ import { buyersOptions } from "@/lib/buyer-queries";
 import { activeBuyerNames } from "@/lib/buyer-schema";
 import { nearBuyerNames } from "@/lib/dag";
 import { chalanOptions } from "@/lib/chalan-queries";
+import { androidBridge, dataUriBase64 } from "@/lib/android-bridge";
 import {
   amount,
   bn,
@@ -180,9 +181,17 @@ export function ChalanEditor({
       const { renderReceiptPdf, printReceipt } = await import("@/lib/chalan-pdf");
       const receipt = receiptRef.current;
       if (!receipt) throw new Error("চালান পাওয়া যায়নি");
-      if (mode === "download") {
+      const fileName = `chalan-${date}-${assignedNumber}.pdf`;
+      const app = androidBridge();
+      if (app) {
+        // Inside the Android app: hand the PDF to native code (see src/lib/android-bridge.ts).
         const pdf = await renderReceiptPdf(receipt);
-        pdf.save(`chalan-${date}-${assignedNumber}.pdf`);
+        const base64 = dataUriBase64(pdf.output("datauristring"));
+        if (mode === "download") app.savePdf(base64, fileName);
+        else app.printPdf(base64, fileName.replace(/\.pdf$/, ""));
+      } else if (mode === "download") {
+        const pdf = await renderReceiptPdf(receipt);
+        pdf.save(fileName);
       } else {
         await printReceipt(receipt);
       }

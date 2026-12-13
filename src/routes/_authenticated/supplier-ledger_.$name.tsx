@@ -6,6 +6,7 @@ import { Workspace } from "@/components/workspace";
 import { chalanHead, chalansOptions } from "@/lib/chalan-queries";
 import { bn } from "@/lib/chalan-schema";
 import { supplierKey, suppliersFrom } from "@/lib/supplier";
+import { printPage } from "@/lib/android-bridge";
 
 export const Route = createFileRoute("/_authenticated/supplier-ledger_/$name")({
   loader: ({ context }) => context.queryClient.ensureQueryData(chalansOptions),
@@ -22,7 +23,7 @@ function SupplierLedger() {
     <Workspace title={s?.name ?? name} caption="সাপ্লাইয়ারের খতিয়ান">
       <div className="mt-6 flex flex-wrap gap-3">
         <Button asChild variant="outline"><Link to="/supplier-ledger"><ArrowLeft />খতিয়ানে ফিরুন</Link></Button>
-        <Button variant="outline" className="print-hidden" onClick={() => window.print()}><Printer />প্রিন্ট</Button>
+        <Button variant="outline" className="print-hidden" onClick={() => printPage()}><Printer />প্রিন্ট</Button>
       </div>
       <section className="mt-5 grid gap-4 rounded-lg border border-border bg-card p-5 sm:grid-cols-2">
         <div className="flex gap-3"><MapPin className="size-5 shrink-0 text-primary" />{s?.address || "ঠিকানা নেই"}</div>

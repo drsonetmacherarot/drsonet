@@ -9,6 +9,7 @@ import { Workspace } from "@/components/workspace";
 import { buyerOptions } from "@/lib/buyer-queries";
 import { chalanHead } from "@/lib/chalan-queries";
 import { bn } from "@/lib/chalan-schema";
+import { printPage } from "@/lib/android-bridge";
 
 export const Route = createFileRoute("/_authenticated/dues_/$id")({
   loader: ({ context, params }) => context.queryClient.ensureQueryData(buyerOptions(params.id)),
@@ -84,7 +85,7 @@ function BuyerLedger() {
           <div className="text-sm text-muted-foreground">বর্তমান মোট বকেয়া</div>
           <strong className="text-2xl">৳ {money(running)}</strong>
         </div>
-        <Button variant="outline" className="print-hidden" onClick={() => window.print()}>
+        <Button variant="outline" className="print-hidden" onClick={() => printPage()}>
           <Printer />স্টেটমেন্ট প্রিন্ট
         </Button>
       </div>
