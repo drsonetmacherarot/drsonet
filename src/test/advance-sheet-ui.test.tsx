@@ -51,9 +51,11 @@ describe("বিক্রেতাদের হিসাব table", () => {
     );
     expect(heads.slice(0, 2)).toEqual(["অগ্রিম প্রদান", "অগ্রিম আদায়"]);
     expect(heads).not.toContain("পুর্বের জের আদায়");
-    // No মোট row at the bottom: one body row per supplier only.
-    expect(container.querySelectorAll("tbody tr")).toHaveLength(1);
-    expect(screen.queryByText("মোট")).toBeNull();
+    // One row per supplier plus the মোট row; অগ্রিম প্রদান total includes every ইনপুট line.
+    const body = container.querySelectorAll("tbody tr");
+    expect(body).toHaveLength(2);
+    expect(body[1]!.textContent).toContain("মোট");
+    expect(body[1]!.querySelector("td")!.textContent).toContain("১০,০০০");
 
     // Lines already added are listed under the boxes.
     expect(screen.getByLabelText("রহিম অগ্রিম প্রদান তালিকা")).toHaveTextContent("king");
