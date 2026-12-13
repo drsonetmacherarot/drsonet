@@ -13,7 +13,6 @@ export const ADVANCE_MISC_FIELDS = [
 ] as const;
 export const ADVANCE_AFTER_FIELDS = [
   ["cash_today", "আজকের নগদ"],
-  ["old_collect", "পুর্বের জের আদায়"],
   ["advance_collect", "অগ্রিম আদায়"],
   ["op", "O/P"],
   ["av", "A/V"],

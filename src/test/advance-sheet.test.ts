@@ -29,8 +29,20 @@ describe("বিক্রেতাদের হিসাব (advance supplier sh
   const rahim = rows.find((r) => r.supplier === "রহিম")!;
 
   it("has the requested columns in order", () => {
-    expect(ADVANCE_MISC_FIELDS.map(([, l]) => l)).toEqual(["বক্সিস", "নাস্তা", "সমিতি", "খাজনা", "ক্যাশব্যাক", "গ্রামীণ"]);
-    expect(ADVANCE_AFTER_FIELDS.map(([, l]) => l)).toEqual(["আজকের নগদ", "পুর্বের জের আদায়", "অগ্রিম আদায়", "O/P", "A/V"]);
+    expect(ADVANCE_MISC_FIELDS.map(([, l]) => l)).toEqual([
+      "বক্সিস",
+      "নাস্তা",
+      "সমিতি",
+      "খাজনা",
+      "ক্যাশব্যাক",
+      "গ্রামীণ",
+    ]);
+    expect(ADVANCE_AFTER_FIELDS.map(([, l]) => l)).toEqual([
+      "আজকের নগদ",
+      "অগ্রিম আদায়",
+      "O/P",
+      "A/V",
+    ]);
   });
   it("sums কাঁচা and পাকা দাম per supplier from that day's chalans", () => {
     expect(rahim).toMatchObject({ gross: 6000, net: 5600 });
@@ -43,12 +55,21 @@ describe("বিক্রেতাদের হিসাব (advance supplier sh
   });
   it("ignores old hand-typed কাঁচা/পাকা values and keeps suppliers that only have typed entries", () => {
     expect(rahim.values["gross"]).toBeUndefined();
-    expect(rows.find((r) => r.supplier === "আলী")).toMatchObject({ gross: 0, net: 0, values: { advance_collect: 300 } });
+    expect(rows.find((r) => r.supplier === "আলী")).toMatchObject({
+      gross: 0,
+      net: 0,
+      values: { advance_collect: 300 },
+    });
   });
   it("totals every column", () => {
     const t = supplierSheetTotals(rows);
     expect(t).toMatchObject({ gross: 8000, net: 7400, misc: 105 });
-    expect(t.fields).toMatchObject({ advance_paid: 1000, boxys: 80, cash_today: 700, advance_collect: 300 });
+    expect(t.fields).toMatchObject({
+      advance_paid: 1000,
+      boxys: 80,
+      cash_today: 700,
+      advance_collect: 300,
+    });
   });
   it("accepts only known fields and well-formed বক্সিস keys", () => {
     expect(isAdvanceField("cashback")).toBe(true);
