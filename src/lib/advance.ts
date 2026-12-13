@@ -32,7 +32,6 @@ export const namedAdvanceBase = (field: string): NamedAdvanceBase | null => {
 };
 export const isNamedAdvanceField = (field: string) => namedAdvanceBase(field) !== null;
 export const ADVANCE_AFTER_FIELDS = [
-  ["cash_today", "আজকের নগদ"],
   ["op", "O/P"],
   ["av", "A/V"],
 ] as const;
