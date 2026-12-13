@@ -5,9 +5,10 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Workspace } from "@/components/workspace";
 import { AdvanceDayClosing } from "@/components/advance-day-closing";
+import { AdvanceSupplierSheet } from "@/components/advance-supplier-sheet";
 import { chalanHead } from "@/lib/chalan-queries";
 import { dhakaDate } from "@/lib/chalan-schema";
-import { addManagerCash, getAdvance, saveAdvanceDay } from "@/lib/advance.functions";
+import { addManagerCash, getAdvance, saveAdvance, saveAdvanceDay } from "@/lib/advance.functions";
 
 const advanceOptions = (date: string) =>
   queryOptions({ queryKey: ["advance", date], queryFn: () => getAdvance({ data: { date } }) });
@@ -24,9 +25,18 @@ function Advance() {
   const qc = useQueryClient();
   const saveDay = useServerFn(saveAdvanceDay);
   const addCash = useServerFn(addManagerCash);
+  const saveEntry = useServerFn(saveAdvance);
+  const entryMut = useMutation({
+    mutationFn: saveEntry,
+    onSuccess: (_, variables) => {
+      void qc.invalidateQueries({ queryKey: ["advance", variables.data.date] });
+      void qc.invalidateQueries({ queryKey: ["dashboard", "owner"], refetchType: "none" });
+    },
+  });
   const cashMut = useMutation({
     mutationFn: addCash,
-    onSuccess: (_, variables) => qc.invalidateQueries({ queryKey: ["advance", variables.data.date] }),
+    onSuccess: (_, variables) =>
+      qc.invalidateQueries({ queryKey: ["advance", variables.data.date] }),
   });
   const dayMut = useMutation({
     mutationFn: saveDay,
@@ -51,13 +61,23 @@ function Advance() {
           onChange={(e) => e.target.value && setDate(e.target.value)}
         />
       </div>
+      <AdvanceSupplierSheet
+        key={`sheet-${date}`}
+        chalans={data.chalans}
+        entries={data.manual}
+        onSave={(supplier, field, amount) =>
+          entryMut.mutateAsync({ data: { date, supplier, field, amount } })
+        }
+      />
       <AdvanceDayClosing
         key={date}
         entries={data.day}
         chalanCash={data.chalanCash}
         cashAdditions={data.cashAdditions}
         cashAdditionsTotal={data.cashAdditionsTotal}
-        onAddCash={(amount) => cashMut.mutateAsync({ data: { id: crypto.randomUUID(), date, amount } })}
+        onAddCash={(amount) =>
+          cashMut.mutateAsync({ data: { id: crypto.randomUUID(), date, amount } })
+        }
         onSave={(field, amount) => dayMut.mutate({ data: { date, field, amount } })}
       />
     </Workspace>

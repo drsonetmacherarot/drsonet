@@ -1,9 +1,99 @@
-/** অগ্রিম sheet: per supplier per day, every amount typed by hand (no chalan data). */
-export const ADVANCE_FIELDS = [
-  ["gross", "কাঁচা দাম"], ["net", "পাকা দাম"],
-  ["advance_paid", "অগ্রিম প্রদান"], ["misc", "বিবিধ"], ["cash_today", "আজকের নগদ"],
-  ["old_collect", "পুর্বের জের আদায়"], ["advance_collect", "অগ্রিম আদায়"], ["op", "O/P"], ["av", "A/V"],
+import { normalizeBuyerName } from "./dag";
+
+/** বিক্রেতার অগ্রিম sheet: one row per supplier per day. কাঁচা/পাকা দাম come from that day's chalans; the rest is typed. */
+export const ADVANCE_PAID_FIELD = ["advance_paid", "অগ্রিম প্রদান"] as const;
+/** বিবিধ sub-columns. বক্সিস is repeatable: each addition is its own entry "boxys:<id>". */
+export const ADVANCE_MISC_FIELDS = [
+  ["boxys", "বক্সিস"],
+  ["breakfast", "নাস্তা"],
+  ["association", "সমিতি"],
+  ["tax", "খাজনা"],
+  ["cashback", "ক্যাশব্যাক"],
+  ["grameen", "গ্রামীণ"],
 ] as const;
+export const ADVANCE_AFTER_FIELDS = [
+  ["cash_today", "আজকের নগদ"],
+  ["old_collect", "পুর্বের জের আদায়"],
+  ["advance_collect", "অগ্রিম আদায়"],
+  ["op", "O/P"],
+  ["av", "A/V"],
+] as const;
+const SINGLE_FIELDS: ReadonlySet<string> = new Set([
+  ADVANCE_PAID_FIELD[0],
+  ...ADVANCE_MISC_FIELDS.filter(([k]) => k !== "boxys").map(([k]) => k),
+  ...ADVANCE_AFTER_FIELDS.map(([k]) => k),
+]);
+const BOXYS_PATTERN = /^boxys:[a-z0-9]{6,16}$/;
+export const isBoxysField = (field: string) => BOXYS_PATTERN.test(field);
+export const isAdvanceField = (field: string) => SINGLE_FIELDS.has(field) || isBoxysField(field);
+/** Sortable key for a new বক্সিস entry (time first, so entries keep the order they were added). */
+export const newBoxysField = (now = Date.now(), rand = Math.random()) =>
+  `boxys:${now.toString(36).padStart(9, "0")}${Math.floor(rand * 1296)
+    .toString(36)
+    .padStart(2, "0")}`;
+
+type SheetChalan = { supplier_name: string; gross: number | string; net: number | string };
+type SheetEntry = { supplier: string; field: string; amount: number };
+export type SupplierRow = {
+  supplier: string;
+  gross: number;
+  net: number;
+  values: Record<string, number>;
+  boxys: Array<{ field: string; amount: number }>;
+  miscTotal: number;
+};
+
+/** Builds the day's supplier rows: every supplier with a chalan that day, plus any supplier that already has typed entries. */
+export function buildSupplierRows(chalans: SheetChalan[], entries: SheetEntry[]): SupplierRow[] {
+  const rows = new Map<string, SupplierRow>();
+  const row = (name: string) => {
+    const key = normalizeBuyerName(name);
+    let r = rows.get(key);
+    if (!r) {
+      r = { supplier: cleanName(name), gross: 0, net: 0, values: {}, boxys: [], miscTotal: 0 };
+      rows.set(key, r);
+    }
+    return r;
+  };
+  for (const c of chalans) {
+    const r = row(c.supplier_name);
+    r.gross += Number(c.gross);
+    r.net += Number(c.net);
+  }
+  for (const e of entries) {
+    if (!isAdvanceField(e.field)) continue;
+    const r = row(e.supplier);
+    if (isBoxysField(e.field)) {
+      if (e.amount > 0) r.boxys.push({ field: e.field, amount: e.amount });
+    } else r.values[e.field] = (r.values[e.field] ?? 0) + e.amount;
+  }
+  for (const r of rows.values()) {
+    r.boxys.sort((a, b) => a.field.localeCompare(b.field));
+    r.miscTotal = round(
+      r.boxys.reduce((s, b) => s + b.amount, 0) +
+        ADVANCE_MISC_FIELDS.reduce((s, [k]) => s + (k === "boxys" ? 0 : (r.values[k] ?? 0)), 0),
+    );
+  }
+  return [...rows.values()].sort((a, b) => a.supplier.localeCompare(b.supplier, "bn"));
+}
+
+/** Column totals for the sheet's মোট row. */
+export function supplierSheetTotals(rows: SupplierRow[]) {
+  const sum = (pick: (r: SupplierRow) => number) => round(rows.reduce((s, r) => s + pick(r), 0));
+  const fields: Record<string, number> = {};
+  for (const [k] of [ADVANCE_PAID_FIELD, ...ADVANCE_MISC_FIELDS, ...ADVANCE_AFTER_FIELDS])
+    fields[k] =
+      k === "boxys"
+        ? sum((r) => r.boxys.reduce((s, b) => s + b.amount, 0))
+        : sum((r) => r.values[k] ?? 0);
+  return {
+    gross: sum((r) => r.gross),
+    net: sum((r) => r.net),
+    misc: sum((r) => r.miscTotal),
+    fields,
+  };
+}
+
 export const cleanName = (name: string) => name.trim().replace(/\s+/g, " ");
 
 export const ADVANCE_DAY_FIELDS = [
@@ -31,12 +121,25 @@ export function calculateAdvanceDay(values: AdvanceDayValues, chalanCash = 0) {
   const withAdvance = round(collections + values.advance_collect);
   const afterDebt = round(withAdvance - values.debt_payment);
   const cashBeforeExtras = round(afterDebt - values.purchase - values.misc);
-  const cashInHand = round(cashBeforeExtras + values.extra_1 + values.extra_2 + values.surplus + values.water);
-  return { cashSales, collections, withAdvance, afterDebt, cashBeforeExtras, cashInHand, grandTotal: round(cashInHand + values.total_due) };
+  const cashInHand = round(
+    cashBeforeExtras + values.extra_1 + values.extra_2 + values.surplus + values.water,
+  );
+  return {
+    cashSales,
+    collections,
+    withAdvance,
+    afterDebt,
+    cashBeforeExtras,
+    cashInHand,
+    grandTotal: round(cashInHand + values.total_due),
+  };
 }
 
 export function parseAdvanceAmount(raw: string) {
-  const normalized = raw.replace(/[০-৯]/g, (digit) => String("০১২৩৪৫৬৭৮৯".indexOf(digit))).replace(/,/g, "").trim();
+  const normalized = raw
+    .replace(/[০-৯]/g, (digit) => String("০১২৩৪৫৬৭৮৯".indexOf(digit)))
+    .replace(/,/g, "")
+    .trim();
   const value = normalized === "" ? 0 : Number(normalized);
   return Number.isFinite(value) && value >= 0 && value <= 100000000 ? value : null;
 }

@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+import {
+  ADVANCE_AFTER_FIELDS,
+  ADVANCE_MISC_FIELDS,
+  buildSupplierRows,
+  isAdvanceField,
+  newBoxysField,
+  supplierSheetTotals,
+} from "@/lib/advance";
+
+describe("বিক্রেতাদের হিসাব (advance supplier sheet)", () => {
+  const chalans = [
+    { supplier_name: "রহিম", gross: 5000, net: 4700 },
+    { supplier_name: " রহিম ", gross: "1000", net: "900" },
+    { supplier_name: "করিম", gross: 2000, net: 1800 },
+  ];
+  const entries = [
+    { supplier: "রহিম", field: "advance_paid", amount: 1000 },
+    { supplier: "রহিম", field: "boxys:mj4abc99", amount: 30 },
+    { supplier: "রহিম", field: "boxys:mj4abc12", amount: 50 },
+    { supplier: "রহিম", field: "boxys:mj4abc55", amount: 0 },
+    { supplier: "রহিম", field: "breakfast", amount: 20 },
+    { supplier: "রহিম", field: "grameen", amount: 5 },
+    { supplier: "রহিম", field: "cash_today", amount: 700 },
+    { supplier: "রহিম", field: "gross", amount: 99999 },
+    { supplier: "আলী", field: "advance_collect", amount: 300 },
+  ];
+  const rows = buildSupplierRows(chalans, entries);
+  const rahim = rows.find((r) => r.supplier === "রহিম")!;
+
+  it("has the requested columns in order", () => {
+    expect(ADVANCE_MISC_FIELDS.map(([, l]) => l)).toEqual(["বক্সিস", "নাস্তা", "সমিতি", "খাজনা", "ক্যাশব্যাক", "গ্রামীণ"]);
+    expect(ADVANCE_AFTER_FIELDS.map(([, l]) => l)).toEqual(["আজকের নগদ", "পুর্বের জের আদায়", "অগ্রিম আদায়", "O/P", "A/V"]);
+  });
+  it("sums কাঁচা and পাকা দাম per supplier from that day's chalans", () => {
+    expect(rahim).toMatchObject({ gross: 6000, net: 5600 });
+    expect(rows.find((r) => r.supplier === "করিম")).toMatchObject({ gross: 2000, net: 1800 });
+  });
+  it("keeps repeated বক্সিস entries in the order added, hides zeroed ones, and totals বিবিধ", () => {
+    expect(rahim.boxys.map((b) => b.amount)).toEqual([50, 30]);
+    expect(rahim.miscTotal).toBe(105);
+    expect(rahim.values).toMatchObject({ advance_paid: 1000, breakfast: 20, cash_today: 700 });
+  });
+  it("ignores old hand-typed কাঁচা/পাকা values and keeps suppliers that only have typed entries", () => {
+    expect(rahim.values["gross"]).toBeUndefined();
+    expect(rows.find((r) => r.supplier === "আলী")).toMatchObject({ gross: 0, net: 0, values: { advance_collect: 300 } });
+  });
+  it("totals every column", () => {
+    const t = supplierSheetTotals(rows);
+    expect(t).toMatchObject({ gross: 8000, net: 7400, misc: 105 });
+    expect(t.fields).toMatchObject({ advance_paid: 1000, boxys: 80, cash_today: 700, advance_collect: 300 });
+  });
+  it("accepts only known fields and well-formed বক্সিস keys", () => {
+    expect(isAdvanceField("cashback")).toBe(true);
+    expect(isAdvanceField(newBoxysField(1797220000000, 0.5))).toBe(true);
+    expect(isAdvanceField("boxys")).toBe(false);
+    expect(isAdvanceField("gross")).toBe(false);
+    expect(isAdvanceField("boxys:../x")).toBe(false);
+  });
+  it("new বক্সিস keys sort in the order they are created", () => {
+    expect(newBoxysField(1000, 0.9) < newBoxysField(2000, 0)).toBe(true);
+  });
+});
