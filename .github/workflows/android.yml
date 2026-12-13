@@ -1,0 +1,72 @@
+# Builds the Android WebView app (android/) into an APK you can download from the run page.
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      SIGNED: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the website address
+        id: url
+        run: |
+          if grep -q 'CHANGE-ME' android/gradle.properties; then
+            echo "::warning::android/gradle.properties-এ appUrl-এ ওয়েবসাইটের ঠিকানা দিন; ঠিকানা ছাড়া APK বানানো হয়নি।"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-java@v4
+        if: steps.url.outputs.ready == 'true'
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.url.outputs.ready == 'true'
+        with:
+          gradle-version: "8.14.3"
+
+      - name: Restore the signing key
+        if: steps.url.outputs.ready == 'true' && env.SIGNED == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
+      - name: Build
+        if: steps.url.outputs.ready == 'true'
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          # Without a saved key the APK is debug-signed, and the key changes on every run.
+          if [ "$SIGNED" = "true" ]; then task=assembleRelease; else task=assembleDebug; fi
+          gradle -p android "$task" -PversionCode=${{ github.run_number }} --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        if: steps.url.outputs.ready == 'true'
+        with:
+          name: drsonet-apk
+          path: android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+
+      - name: Remove the signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
