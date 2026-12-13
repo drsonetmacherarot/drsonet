@@ -43,6 +43,10 @@ describe("ম্যানাজারের বিবিধ → আয় ব্
       ["tax", "R.P"],
       ["cashback", "C/B"],
       ["grameen", "ভ্যান"],
+      ["link", "লিংক"],
+      ["oil", "তেল"],
+      ["donation", "দান"],
+      ["nonrefundable", "অফের"],
     ]);
   });
   it("sums all suppliers' amounts per day, every বক্সিস entry included", () => {
@@ -56,13 +60,28 @@ describe("ম্যানাজারের বিবিধ → আয় ব্
         { date: "2026-12-12", field: "cashback", amount: 7 },
         { date: "2026-12-12", field: "grameen", amount: 5 },
         { date: "2026-12-12", field: "grameen", amount: 5 },
+        { date: "2026-12-12", field: "link", amount: 40 },
+        { date: "2026-12-12", field: "oil", amount: 60 },
+        { date: "2026-12-12", field: "donation", amount: 25 },
+        { date: "2026-12-12", field: "nonrefundable", amount: 300 },
         { date: "2026-12-12", field: "advance_paid", amount: 1000 },
         { date: "2026-12-12", field: "cash_today", amount: 700 },
         { date: "2026-11-30", field: "breakfast", amount: 99 },
       ],
       "2026-12",
     );
-    expect(daily.get("2026-12-12")).toEqual({ boxys: 80, breakfast: 20, ap: 15, rp: 10, cb: 7, van: 10 });
+    expect(daily.get("2026-12-12")).toEqual({
+      boxys: 80,
+      breakfast: 20,
+      ap: 15,
+      rp: 10,
+      cb: 7,
+      van: 10,
+      link: 40,
+      oil: 60,
+      donation: 25,
+      offer: 300,
+    });
     expect(daily.has("2026-11-30")).toBe(false);
   });
 });

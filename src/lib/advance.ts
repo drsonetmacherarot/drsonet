@@ -10,6 +10,10 @@ export const ADVANCE_MISC_FIELDS = [
   ["tax", "খাজনা"],
   ["cashback", "ক্যাশব্যাক"],
   ["grameen", "গ্রামীণ"],
+  ["link", "লিংক"],
+  ["oil", "তেল"],
+  ["donation", "দান"],
+  ["nonrefundable", "অফেরতযোগ্য"],
 ] as const;
 /**
  * অগ্রিম আদায় sits next to অগ্রিম প্রদান. Both are added one at a time with the ইনপুট button, each as

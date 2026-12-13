@@ -39,6 +39,10 @@ export const ADVANCE_FED_COLUMNS = {
   rp: "tax",
   cb: "cashback",
   van: "grameen",
+  link: "link",
+  oil: "oil",
+  donation: "donation",
+  offer: "nonrefundable",
 } as const satisfies Record<string, string>;
 export type AdvanceFedKey = keyof typeof ADVANCE_FED_COLUMNS;
 export const isAdvanceFedColumn = (key: string): key is AdvanceFedKey => key in ADVANCE_FED_COLUMNS;
@@ -56,7 +60,12 @@ export function advanceDaily(
     if (!e.date.startsWith(month)) continue;
     const col = e.field.startsWith("boxys:") ? "boxys" : byField.get(e.field);
     if (!col || e.field === "boxys") continue;
-    const d = out.get(e.date) ?? { boxys: 0, breakfast: 0, ap: 0, rp: 0, cb: 0, van: 0 };
+    const d =
+      out.get(e.date) ??
+      (Object.fromEntries(Object.keys(ADVANCE_FED_COLUMNS).map((k) => [k, 0])) as Record<
+        AdvanceFedKey,
+        number
+      >);
     d[col] = Math.round((d[col] + Number(e.amount)) * 100) / 100;
     out.set(e.date, d);
   }
