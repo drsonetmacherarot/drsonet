@@ -216,3 +216,43 @@ describe("N.D.P", () => {
     expect(ndp((c) => values[c] ?? 0)).toBe(1225);
   });
 });
+
+describe("ড্যাশবোর্ড: এই মাসের আয় ও ব্যয়", () => {
+  it("sums the month's income and expense columns like the আয় ব্যয় sheet", async () => {
+    const { monthIncomeExpense } = await import("@/lib/expenses");
+    const chalan = (date: string) => ({
+      date,
+      weight: 0,
+      gross: 0,
+      net: 0,
+      commission: 1000,
+      tax: 500,
+      labor: 200,
+      association: 500,
+      expenses: 2200,
+      extra: 50,
+    });
+    const r = monthIncomeExpense(
+      {
+        manual: [],
+        chalans: [chalan("2026-12-01"), chalan("2026-12-02"), chalan("2026-11-30")],
+        advance: [
+          { date: "2026-12-01", field: "association", amount: 300 }, // A.P
+          { date: "2026-12-01", field: "tax", amount: 200 }, // R.P
+          { date: "2026-12-02", field: "rent", amount: 1000 },
+          { date: "2026-12-02", field: "advance_paid:00mj4abc12", amount: 9999 }, // not a column
+        ],
+        dayClosing: [{ date: "2026-12-01", field: "surplus", amount: 100 }],
+        salary: [
+          { date: "2026-12-01", amount: 800 },
+          { date: "2026-11-30", amount: 5000 },
+        ],
+      },
+      "2026-12",
+    );
+    // Day 1 আয়: 1000+500+200+500+100 + A.P.P 200 + সুট 50 + R.P.P 300 = 2850
+    // Day 2 আয়: 1000+500+200+500 + 0 + A.P.P 500 + 50 + R.P.P 500 = 3250
+    // ব্যয়: বেতন 800 + A.P 300 + R.P 200 + Rent 1000 = 2300
+    expect(r).toEqual({ income: 6100, expense: 2300, ndp: 3800 });
+  });
+});

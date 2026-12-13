@@ -156,6 +156,10 @@ function Dashboard() {
 }
 function OwnerSummary() {
   const { data } = useSuspenseQuery(ownerDashboardOptions);
+  const monthLabel = new Date(`${data.month}-01T00:00:00`).toLocaleDateString("bn-BD", {
+    month: "long",
+    year: "numeric",
+  });
   const values = [
     {
       label: "আজকের ওজন (কেজি)",
@@ -163,16 +167,19 @@ function OwnerSummary() {
       detail: `${bn(maunds(data.todayWeight))} মণ`,
     },
     { label: "আজকের চালান সংখ্যা", value: bn(data.todayChalanCount), detail: "" },
-    { label: "মোট আয়", value: `৳ ${bn(data.totalIncome)}`, detail: "" },
-    { label: "মোট ব্যয়", value: `৳ ${bn(data.totalExpenses)}`, detail: "" },
     { label: "আজকের মোট আয়", value: `৳ ${bn(data.todayIncome)}`, detail: "" },
     { label: "আজকের মোট ব্যয়", value: `৳ ${bn(data.todayExpenses)}`, detail: "" },
+    { label: "এই মাসের আয়", value: `৳ ${bn(data.monthIncome)}`, detail: monthLabel },
+    { label: "এই মাসের ব্যয়", value: `৳ ${bn(data.monthExpenses)}`, detail: monthLabel },
+    { label: "মোট আয়", value: `৳ ${bn(data.totalIncome)}`, detail: "" },
+    { label: "মোট ব্যয়", value: `৳ ${bn(data.totalExpenses)}`, detail: "" },
   ];
+
   return (
     <section className="summary-hero" aria-label="মালিকের হিসাবের সারসংক্ষেপ">
       <div className="flex justify-between gap-3">
         <div className="text-lg font-medium">মালিকের সারসংক্ষেপ</div>
-        <span>সর্বমোট ও আজ</span>
+        <span>সর্বমোট, এই মাস ও আজ</span>
       </div>
       <div className="summary-grid owner-summary-grid">
         {values.map((item) => (

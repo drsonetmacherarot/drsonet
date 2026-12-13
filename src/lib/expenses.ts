@@ -187,3 +187,67 @@ export function monthDays(month: string) {
   const n = new Date(y ?? 2000, m ?? 1, 0).getDate();
   return Array.from({ length: n }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`);
 }
+
+/** Per-date salary totals for the আয় ব্যয় বেতন column (ম্যানাজার বেতন). */
+export function salaryDaily(
+  entries: Array<{ date: string; amount: number | string }>,
+  month: string,
+) {
+  const out = new Map<string, number>();
+  for (const e of entries) {
+    if (!e.date.startsWith(month)) continue;
+    out.set(e.date, Math.round(((out.get(e.date) ?? 0) + Number(e.amount)) * 100) / 100);
+  }
+  return out;
+}
+
+/** Everything the আয় ব্যয় sheet needs for one month (see loadExpenseMonth). */
+export type ExpenseMonthData = {
+  manual: Array<{ date: string; field: string; amount: number }>;
+  chalans: Array<
+    { date: string; extra?: number | string } & Record<ChalanColumnKey, number | string>
+  >;
+  advance: Array<{ date: string; field: string; amount: number | string }>;
+  dayClosing: Array<{ date: string; field: string; amount: number | string }>;
+  salary: Array<{ date: string; amount: number | string }>;
+};
+type ChalanColumnKey = (typeof CHALAN_COLUMNS)[number][0];
+
+/** Value of any আয় ব্যয় column on a day: chalan-summed, manager-fed, salary, remainder, N.D.P or typed. */
+export function expenseCells(data: ExpenseMonthData, month: string) {
+  const daily = chalanDaily(data.chalans, month);
+  const fromAdvance = advanceDaily(data.advance, month);
+  const fromDay = dayClosingDaily(data.dayClosing, month);
+  const fromSalary = salaryDaily(data.salary, month);
+  const manual = new Map(data.manual.map((e) => [`${e.date}|${e.field}`, e.amount]));
+  const cell = (k: string, d: string): number =>
+    k === NDP_COLUMN
+      ? ndp((c) => cell(c, d))
+      : isRemainderColumn(k)
+        ? remainder(
+            daily.get(d)?.[REMAINDER_COLUMNS[k].chalan] ?? 0,
+            cell(REMAINDER_COLUMNS[k].paid, d),
+          )
+        : CHALAN_FED_COLUMNS.has(k) || CHALAN_COLUMNS.some(([c]) => c === k)
+          ? (daily.get(d)?.[k as ChalanColumnKey] ?? 0)
+          : isAdvanceFedColumn(k)
+            ? (fromAdvance.get(d)?.[k] ?? 0)
+            : isDayFedColumn(k)
+              ? (fromDay.get(d)?.[k] ?? 0)
+              : k === SALARY_FED_COLUMN
+                ? (fromSalary.get(d) ?? 0)
+                : (manual.get(`${d}|${k}`) ?? 0);
+  return { cell, daily, manual };
+}
+
+/** The month's আয় and ব্যয় as the আয় ব্যয় sheet defines them for N.D.P (income − expense columns). */
+export function monthIncomeExpense(data: ExpenseMonthData, month: string) {
+  const { cell } = expenseCells(data, month);
+  const total = (cols: readonly string[]) =>
+    Math.round(
+      monthDays(month).reduce((s, d) => s + cols.reduce((t, c) => t + cell(c, d), 0), 0) * 100,
+    ) / 100;
+  const income = total(NDP_INCOME);
+  const expense = total(NDP_EXPENSE);
+  return { income, expense, ndp: Math.round((income - expense) * 100) / 100 };
+}

@@ -11,20 +11,14 @@ import {
   CHALAN_COLUMNS,
   CHALAN_FED_COLUMNS,
   MANUAL_COLUMNS,
-  advanceDaily,
-  chalanDaily,
+  expenseCells,
   isAdvanceFedColumn,
   isRemainderColumn,
   isDayFedColumn,
-  dayClosingDaily,
-  REMAINDER_COLUMNS,
-  remainder,
   monthDays,
   SALARY_FED_COLUMN,
   NDP_COLUMN,
-  ndp,
 } from "@/lib/expenses";
-import { salaryDaily } from "@/lib/salary";
 
 const expensesOptions = (month: string) =>
   queryOptions({ queryKey: ["expenses", month], queryFn: () => getExpenses({ data: { month } }) });
@@ -50,29 +44,7 @@ function Expenses() {
     onError: (e) => toast.error(e instanceof Error ? e.message : "সংরক্ষণ হয়নি"),
   });
   const days = monthDays(month);
-  const daily = chalanDaily(data.chalans, month);
-  const fromAdvance = advanceDaily(data.advance, month);
-  const fromDay = dayClosingDaily(data.dayClosing, month);
-  const fromSalary = salaryDaily(data.salary, month);
-  const manual = new Map(data.manual.map((e) => [`${e.date}|${e.field}`, e.amount]));
-  /** Value of a column on a day: chalan-summed, manager-summed, or typed. */
-  const cell = (k: string, d: string): number =>
-    k === NDP_COLUMN
-      ? ndp((c) => cell(c, d))
-      : isRemainderColumn(k)
-        ? remainder(
-            daily.get(d)?.[REMAINDER_COLUMNS[k].chalan] ?? 0,
-            cell(REMAINDER_COLUMNS[k].paid, d),
-          )
-        : CHALAN_FED_COLUMNS.has(k) || CHALAN_COLUMNS.some(([c]) => c === k)
-          ? (daily.get(d)?.[k as "gross"] ?? 0)
-          : isAdvanceFedColumn(k)
-            ? (fromAdvance.get(d)?.[k] ?? 0)
-            : isDayFedColumn(k)
-              ? (fromDay.get(d)?.[k] ?? 0)
-              : k === SALARY_FED_COLUMN
-                ? (fromSalary.get(d) ?? 0)
-                : (manual.get(`${d}|${k}`) ?? 0);
+  const { cell, daily, manual } = expenseCells(data, month);
   const colTotal = (k: string) => Math.round(days.reduce((s, d) => s + cell(k, d), 0) * 100) / 100;
   const autoColumn = (k: string) =>
     CHALAN_FED_COLUMNS.has(k) ||

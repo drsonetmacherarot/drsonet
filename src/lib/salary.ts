@@ -43,15 +43,7 @@ export function buildSalaryMonth(month: string, entries: SalaryEntry[], attendan
   return { days, slotTotals, total: round(days.reduce((s, d) => s + d.total, 0)) };
 }
 
-/** Per-date salary totals for the আয় ব্যয় বেতন column. */
-export function salaryDaily(entries: SalaryEntry[], month: string) {
-  const out = new Map<string, number>();
-  for (const e of entries) {
-    if (!e.date.startsWith(month)) continue;
-    out.set(e.date, round((out.get(e.date) ?? 0) + Number(e.amount)));
-  }
-  return out;
-}
+export { salaryDaily } from "./expenses";
 
 /** Attendance count typed by hand: empty = not given; otherwise a whole number 0–1000. */
 export function parseAttendance(value: string): number | null | undefined {
