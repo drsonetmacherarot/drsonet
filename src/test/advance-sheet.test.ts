@@ -41,6 +41,8 @@ describe("বিক্রেতাদের হিসাব (advance supplier sh
       "তেল",
       "দান",
       "অফেরতযোগ্য",
+      "Rent",
+      "E-BILL",
     ]);
     expect(ADVANCE_NAMED_FIELDS.map(([, l]) => l)).toEqual(["অগ্রিম প্রদান", "অগ্রিম আদায়"]);
   });

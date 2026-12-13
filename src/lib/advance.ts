@@ -14,6 +14,8 @@ export const ADVANCE_MISC_FIELDS = [
   ["oil", "তেল"],
   ["donation", "দান"],
   ["nonrefundable", "অফেরতযোগ্য"],
+  ["rent", "Rent"],
+  ["ebill", "E-BILL"],
 ] as const;
 /**
  * অগ্রিম আদায় sits next to অগ্রিম প্রদান. Both are added one at a time with the ইনপুট button, each as

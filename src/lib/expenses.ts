@@ -43,6 +43,8 @@ export const ADVANCE_FED_COLUMNS = {
   oil: "oil",
   donation: "donation",
   offer: "nonrefundable",
+  rent: "rent",
+  ebill: "ebill",
 } as const satisfies Record<string, string>;
 export type AdvanceFedKey = keyof typeof ADVANCE_FED_COLUMNS;
 export const isAdvanceFedColumn = (key: string): key is AdvanceFedKey => key in ADVANCE_FED_COLUMNS;
