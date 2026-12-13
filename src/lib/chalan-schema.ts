@@ -12,7 +12,7 @@ export const itemSchema = z
   .refine((row) => row.kg + row.fraction > 0, "ওজন দিন");
 export const chalanSchema = z.object({
   id: z.uuid().optional(),
-  // Only sent when editing a saved chalan; null keeps it unprinted (number given at first print).
+  // Typed on create or edit; null leaves it unnumbered until first print (a printed number is never cleared).
   number: z
     .number()
     .int("চালান নং পূর্ণ সংখ্যা দিন")

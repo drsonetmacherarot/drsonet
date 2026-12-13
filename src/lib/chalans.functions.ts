@@ -58,7 +58,7 @@ export const saveChalan = createServerFn({ method: "POST" })
           .single()
       : await context.supabase
           .from("chalans")
-          .insert({ ...payload, created_by: context.userId })
+          .insert({ ...payload, number: number ?? null, created_by: context.userId })
           .select("*")
           .single();
     if (result.error)

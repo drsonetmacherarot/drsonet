@@ -7,7 +7,6 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Workspace, useAccess } from "./workspace";
 import { ChalanReceipt } from "./chalan-receipt";
-import { ChalanCashEditor } from "./chalan-cash-editor";
 import { saveChalan, assignChalanNumber, deleteChalan } from "@/lib/chalans.functions";
 import { buyersOptions } from "@/lib/buyer-queries";
 import { activeBuyerNames } from "@/lib/buyer-schema";
@@ -123,9 +122,8 @@ export function ChalanEditor({
     event.preventDefault();
     setError("");
     const parsed = chalanSchema.safeParse({
-      ...(saved
-        ? { id: saved.id, number: numberInput.trim() === "" ? null : amount(numberInput) }
-        : {}),
+      ...(saved ? { id: saved.id } : {}),
+      number: numberInput.trim() === "" ? null : amount(numberInput),
       date,
       supplier_name: supplier,
       address,
@@ -151,7 +149,6 @@ export function ChalanEditor({
       // Mark related views stale without waiting for unrelated network reads.
       await cache.invalidateQueries({ queryKey: ["chalans"], refetchType: "none" });
       cache.setQueryData(chalanOptions(result.id).queryKey, result);
-      void cache.invalidateQueries({ queryKey: ["chalan-cash", result.id] });
       void cache.invalidateQueries({ queryKey: ["buyers"], refetchType: "none" });
       void cache.invalidateQueries({ queryKey: ["dag"] });
       void cache.invalidateQueries({ queryKey: ["dashboard", "owner"], refetchType: "none" });
@@ -272,14 +269,14 @@ export function ChalanEditor({
               required
             />
           </label>
-          {saved && editing ? (
+          {editing ? (
             <label className="field-label">
               চালান নং
               <input
                 aria-label="চালান নং"
                 className="simple-input mt-2"
                 inputMode="numeric"
-                placeholder={printed ? "" : "প্রিন্টের সময় স্বয়ংক্রিয়"}
+                placeholder={printed ? "" : "ফাঁকা রাখলে প্রিন্টের সময় স্বয়ংক্রিয়"}
                 value={numberInput}
                 onChange={(e) => setNumberInput(e.target.value)}
                 required={printed}
@@ -606,9 +603,6 @@ export function ChalanEditor({
           </div>
         )}
       </form>
-      {saved && number !== null && (
-        <ChalanCashEditor id={saved.id} editing={editing} canEdit={canEdit} />
-      )}
       {saved && !editing && (
         <ChalanReceipt
           ref={receiptRef}
