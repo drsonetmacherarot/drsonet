@@ -104,12 +104,15 @@ describe("আয় ব্যয় ড্যাশবোর্ড", () => {
     expect(onYear).toHaveBeenCalledWith(2025);
   });
 
-  it("মোট আয় − মোট খরচ equals the month's N.D.P", async () => {
-    const { monthIncomeExpense } = await import("@/lib/expenses");
+  it("matches N.D.P's lists except that N.D.P also counts the chalan's full সমিতি", async () => {
+    const { monthIncomeExpense, expenseCells, monthDays } = await import("@/lib/expenses");
     const y = yearSummary(data, 2026);
     for (const m of y.months) {
       const n = monthIncomeExpense(data, m.month);
-      expect([m.summary.totalIncome, m.summary.totalCost]).toEqual([n.income, n.expense]);
+      const { cell } = expenseCells(data, m.month);
+      const association = monthDays(m.month).reduce((s, d) => s + cell("association", d), 0);
+      expect(m.summary.totalCost).toBe(n.expense);
+      expect(m.summary.totalIncome).toBe(n.income - association);
     }
   });
 });
