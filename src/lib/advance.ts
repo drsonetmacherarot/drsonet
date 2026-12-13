@@ -116,6 +116,17 @@ export function buildSupplierRows(chalans: SheetChalan[], entries: SheetEntry[])
   return [...rows.values()].sort((a, b) => a.supplier.localeCompare(b.supplier, "bn"));
 }
 
+/** বিক্রেতাদের হিসাব is one row per day; every entry is stored under this supplier key. */
+export const DAY_SHEET_SUPPLIER = "দৈনিক";
+
+/** The day's single row: all of that day's entries together. */
+export function buildDaySheetRow(entries: SheetEntry[]): SupplierRow {
+  return buildSupplierRows(
+    [{ supplier_name: DAY_SHEET_SUPPLIER, gross: 0, net: 0 }],
+    entries.map((e) => ({ ...e, supplier: DAY_SHEET_SUPPLIER })),
+  )[0]!;
+}
+
 /** Column totals for the sheet's মোট row. */
 export function supplierSheetTotals(rows: SupplierRow[]) {
   const sum = (pick: (r: SupplierRow) => number) => round(rows.reduce((s, r) => s + pick(r), 0));

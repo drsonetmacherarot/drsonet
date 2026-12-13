@@ -6,7 +6,7 @@ import {
   ADVANCE_MISC_FIELDS,
   ADVANCE_NAMED_FIELDS,
   ADVANCE_PAID_FIELD,
-  buildSupplierRows,
+  buildDaySheetRow,
   newBoxysField,
   newEntryField,
   type NamedAdvanceBase,
@@ -16,7 +16,6 @@ import {
 import { bn } from "@/lib/chalan-schema";
 
 type Props = {
-  chalans: Array<{ supplier_name: string; gross: number; net: number }>;
   entries: Array<{ supplier: string; field: string; amount: number; party?: string | null }>;
   /** Supplier names with the advance each still owes (given − collected). */
   names?: Array<{ name: string; balance: number }>;
@@ -33,13 +32,11 @@ const COLLECT_NAMES_LIST = "advance-collect-names";
  * the অগ্রিম খাতা and the boxes clear for the next one. Lines already added are listed below.
  */
 function AdvanceEntryCell({
-  supplier,
   label,
   list,
   lines,
   onAdd,
 }: {
-  supplier: string;
   label: string;
   list: string;
   lines: Array<{ field: string; amount: number; party: string }>;
@@ -72,7 +69,7 @@ function AdvanceEntryCell({
   return (
     <div className="flex flex-col gap-1">
       <input
-        aria-label={`${supplier} ${label}`}
+        aria-label={label}
         inputMode="decimal"
         className="simple-input w-32 px-1 py-1 text-right"
         placeholder="টাকা"
@@ -81,7 +78,7 @@ function AdvanceEntryCell({
         onKeyDown={onKeyDown}
       />
       <input
-        aria-label={`${supplier} ${label} সাপ্লাইয়ারের নাম`}
+        aria-label={`${label} সাপ্লাইয়ারের নাম`}
         list={list}
         autoComplete="off"
         className="simple-input w-32 px-1 py-1"
@@ -94,7 +91,7 @@ function AdvanceEntryCell({
         type="button"
         disabled={busy}
         className="rounded-md bg-primary px-2 py-1 text-xs font-semibold text-primary-foreground disabled:opacity-60"
-        aria-label={`${supplier} ${label} ইনপুট`}
+        aria-label={`${label} ইনপুট`}
         onClick={() => void submit()}
       >
         {busy ? "সংরক্ষণ হচ্ছে…" : "ইনপুট"}
@@ -102,7 +99,7 @@ function AdvanceEntryCell({
       {lines.length > 0 && (
         <ul
           className="mt-1 space-y-0.5 text-xs text-muted-foreground"
-          aria-label={`${supplier} ${label} তালিকা`}
+          aria-label={`${label} তালিকা`}
         >
           {lines.map((l) => (
             <li key={l.field} className="flex justify-between gap-2">
@@ -150,13 +147,12 @@ function AmountInput({
 }
 
 export function AdvanceSupplierSheet({
-  chalans,
   entries,
   names = [],
   onSave,
   onAddEntry = () => Promise.resolve(),
 }: Props) {
-  const rows = buildSupplierRows(chalans, entries);
+  const rows = [buildDaySheetRow(entries)];
   const totals = supplierSheetTotals(rows);
   // New বক্সিস boxes not yet saved, per supplier.
   const [pending, setPending] = useState<Record<string, string[]>>({});
@@ -179,13 +175,11 @@ export function AdvanceSupplierSheet({
         বিক্রেতাদের হিসাব
       </h2>
       <p className="mt-1 text-sm text-muted-foreground">
-        এই তারিখের চালানের প্রতিটি বিক্রেতার জন্য একটি সারি; ঘরগুলো লিখে ঘরের বাইরে ক্লিক করলে
-        সংরক্ষণ হবে। অগ্রিম প্রদান ও অগ্রিম আদায়ে টাকা ও সাপ্লাইয়ারের নাম লিখে "ইনপুট" চাপুন —
-        অগ্রিম খাতায় যোগ হবে এবং ঘর ফাঁকা হয়ে নতুন লেনদেন লেখা যাবে।
+        দিনের হিসাব একটি সারিতে; ঘরগুলো লিখে ঘরের বাইরে ক্লিক করলে সংরক্ষণ হবে। অগ্রিম প্রদান ও
+        অগ্রিম আদায়ে টাকা ও সাপ্লাইয়ারের নাম লিখে "ইনপুট" চাপুন — অগ্রিম খাতায় যোগ হবে এবং ঘর
+        ফাঁকা হয়ে নতুন লেনদেন লেখা যাবে।
       </p>
-      {rows.length === 0 ? (
-        <p className="mt-4">এই তারিখে কোনো চালান নেই।</p>
-      ) : (
+      {
         <div className="invoice-table-scroll mt-4">
           <table className="data-table min-w-[1500px] text-sm">
             <thead>
@@ -216,7 +210,7 @@ export function AdvanceSupplierSheet({
                 const single = (field: string, label: string) => (
                   <td key={field} className="p-1">
                     <AmountInput
-                      label={`${r.supplier} ${label}`}
+                      label={label}
                       value={r.values[field] ?? 0}
                       onCommit={(amount) => void save(r.supplier, field, amount)}
                     />
@@ -225,7 +219,6 @@ export function AdvanceSupplierSheet({
                 const named = (field: NamedAdvanceBase, label: string, list: string) => (
                   <td key={field} className="p-1 align-top">
                     <AdvanceEntryCell
-                      supplier={r.supplier}
                       label={label}
                       list={list}
                       lines={r.advances[field]}
@@ -249,7 +242,7 @@ export function AdvanceSupplierSheet({
                         {r.boxys.map((b, i) => (
                           <AmountInput
                             key={b.field}
-                            label={`${r.supplier} বক্সিস ${i + 1}`}
+                            label={`বক্সিস ${i + 1}`}
                             value={b.amount}
                             onCommit={(amount) => void save(r.supplier, b.field, amount)}
                           />
@@ -258,7 +251,7 @@ export function AdvanceSupplierSheet({
                           <AmountInput
                             key={field}
                             autoFocus
-                            label={`${r.supplier} নতুন বক্সিস`}
+                            label="নতুন বক্সিস"
                             value={0}
                             onCommit={(amount) => {
                               if (amount <= 0) return dropPending(r.supplier, field);
@@ -271,7 +264,7 @@ export function AdvanceSupplierSheet({
                         <button
                           type="button"
                           className="inline-flex items-center gap-1 rounded-md border border-dashed px-2 py-1 text-xs text-primary"
-                          aria-label={`${r.supplier} বক্সিস যোগ করুন`}
+                          aria-label="বক্সিস যোগ করুন"
                           onClick={() =>
                             setPending((p) => ({
                               ...p,
@@ -318,7 +311,7 @@ export function AdvanceSupplierSheet({
             ))}
           </datalist>
         </div>
-      )}
+      }
     </section>
   );
 }
