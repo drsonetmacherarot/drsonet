@@ -36,6 +36,9 @@ describe("আয় ব্যয়ের সুট", () => {
   it("no longer has an অগমেন্ট column", () => {
     expect(MANUAL_COLUMNS.map(([key]) => key as string)).not.toContain("augment");
     expect(MANUAL_COLUMNS.map(([, label]) => label as string)).not.toContain("অগমেন্ট");
+    // ও পি was removed at the owner's request too.
+    expect(MANUAL_COLUMNS.map(([key]) => key as string)).not.toContain("op");
+    expect(MANUAL_COLUMNS.map(([, label]) => label as string)).not.toContain("ও পি");
   });
   it("shows and sums chalan মোট খরচ as the owner income source", () => {
     expect(CHALAN_COLUMNS).toContainEqual(["expenses", "মোট খরচ"]);

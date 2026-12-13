@@ -25,6 +25,7 @@
 
 - Supplier pages (/suppliers daily list, /supplier-ledger directory + ledger) derive entirely from saved chalans grouped by normalized supplier_name; no supplier table.
 - আয় ব্যয় (/expenses) is a monthly day-by-day sheet: chalan columns are summed live from chalans; every other column is a manual amount in daily_expenses (date, field) — column list in src/lib/expenses.ts.
+- আয় ব্যয় no longer has the অগমেন্ট or ও পি (`op`) columns (owner's request; any old daily_expenses rows for them are simply not shown).
 - The আয় ব্যয় columns বক্সিস, নাস্তা, A.P, R.P, C/B, ভ্যান, লিংক, তেল, দান, অফের, Rent, E BILL are read-only, summed per day from the ম্যানাজার বিক্রেতাদের হিসাব বিবিধ fields (বক্সিস entries, নাস্তা, সমিতি, খাজনা, ক্যাশব্যাক, গ্রামীণ, লিংক, তেল, দান, অফেরতযোগ্য=`nonrefundable`, Rent=`rent`, E-BILL=`ebill` respectively) via ADVANCE_FED_COLUMNS/advanceDaily in src/lib/expenses.ts; they are not typed into daily_expenses, so the dashboard counts them once (as advance expenses). Saving a manager entry invalidates that month's expenses query.
 - The আয় ব্যয় উদ্বৃত্ত and পানি columns are read-only, taken per day from the ম্যানাজার পুরো দিনের হিসাব (advance_day_entries surplus/water) via DAY_FED_COLUMNS/dayClosingDaily; saving a day-closing field invalidates that month's expenses query.
 - A.P.P and R.P.P are read-only remainders per day: chalan সমিতি − A.P and chalan খাজনা − R.P (REMAINDER_COLUMNS/remainder in src/lib/expenses.ts); they can go negative and are not counted on the dashboard.

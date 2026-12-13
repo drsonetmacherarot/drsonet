@@ -23,7 +23,6 @@ export const MANUAL_COLUMNS = [
   ["donation", "দান"],
   ["extra", "সুট"],
   ["offer", "অফের"],
-  ["op", "ও পি"],
   ["rent", "Rent"],
   ["ebill", "E BILL"],
   ["water", "পানি"],
