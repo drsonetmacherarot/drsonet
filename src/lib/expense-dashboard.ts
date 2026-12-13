@@ -19,6 +19,9 @@ export const DASHBOARD_INCOME = [
   ["extra", "সুট"],
   ["water", "পানি"],
   ["surplus", "উদ্বৃত্ত"],
+  ["tax", "খাজনা"],
+  ["labor", "কুলি"],
+  ["rpp", "R.P.P"],
 ] as const;
 
 const round = (n: number) => Math.round(n * 100) / 100;

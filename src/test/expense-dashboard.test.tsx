@@ -49,6 +49,9 @@ describe("আয় ব্যয় ড্যাশবোর্ড", () => {
       "সুট",
       "পানি",
       "উদ্বৃত্ত",
+      "খাজনা",
+      "কুলি",
+      "R.P.P",
     ]);
   });
 
@@ -56,14 +59,21 @@ describe("আয় ব্যয় ড্যাশবোর্ড", () => {
     const y = yearSummary(data, 2026);
     expect(y.months).toHaveLength(12);
     const jan = y.months[0]!.summary;
-    expect(jan.income).toMatchObject({ commission: 700, app: 200, extra: 0 });
+    expect(jan.income).toMatchObject({
+      commission: 700,
+      app: 200,
+      extra: 0,
+      tax: 100,
+      labor: 100,
+      rpp: 100,
+    });
     expect(jan.costs).toMatchObject({ salary: 800, breakfast: 60 });
-    expect([jan.totalIncome, jan.totalCost, jan.gross, jan.net]).toEqual([900, 860, 10000, 9000]);
+    expect([jan.totalIncome, jan.totalCost, jan.gross, jan.net]).toEqual([1200, 860, 10000, 9000]);
     const mar = y.months[2]!.summary;
     // A.P.P 500 (no A.P), সুট 50, পানি 30; গ্রামীণ 20 + ক্যাশব্যাক 5; লিংক is not counted here.
-    expect([mar.totalIncome, mar.totalCost]).toEqual([1280, 25]);
+    expect([mar.totalIncome, mar.totalCost]).toEqual([1580, 25]);
     expect(y.months[1]!.summary.totalIncome).toBe(0);
-    expect(y.total).toMatchObject({ totalIncome: 2180, totalCost: 885, gross: 20000, net: 18000 });
+    expect(y.total).toMatchObject({ totalIncome: 2780, totalCost: 885, gross: 20000, net: 18000 });
   });
 
   it("lists the year's months and shows a month's summary on click", () => {
@@ -77,7 +87,7 @@ describe("আয় ব্যয় ড্যাশবোর্ড", () => {
       />,
     );
     expect(screen.getByRole("heading", { name: "সারা বছর ২০২৬" })).toBeInTheDocument();
-    expect(within(screen.getByLabelText("টোটাল সামারি")).getByText("৳ ২,১৮০")).toBeInTheDocument();
+    expect(within(screen.getByLabelText("টোটাল সামারি")).getByText("৳ ২,৭৮০")).toBeInTheDocument();
 
     const months = screen.getAllByRole("button").filter((b) => b.textContent?.includes("আয়"));
     expect(months).toHaveLength(13); // সারা বছর + 12 months
