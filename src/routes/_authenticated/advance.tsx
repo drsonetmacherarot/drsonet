@@ -5,6 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Workspace } from "@/components/workspace";
 import { AdvanceDayClosing } from "@/components/advance-day-closing";
+import { SalarySheet } from "@/components/salary-sheet";
 import { AdvanceSupplierSheet } from "@/components/advance-supplier-sheet";
 import { chalanHead } from "@/lib/chalan-queries";
 import { dhakaDate } from "@/lib/chalan-schema";
@@ -89,6 +90,7 @@ function Advance() {
         }
         onSave={(field, amount) => dayMut.mutate({ data: { date, field, amount } })}
       />
+      <SalarySheet month={date.slice(0, 7)} />
     </Workspace>
   );
 }

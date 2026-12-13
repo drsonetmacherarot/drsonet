@@ -20,7 +20,9 @@ import {
   REMAINDER_COLUMNS,
   remainder,
   monthDays,
+  SALARY_FED_COLUMN,
 } from "@/lib/expenses";
+import { salaryDaily } from "@/lib/salary";
 
 const expensesOptions = (month: string) =>
   queryOptions({ queryKey: ["expenses", month], queryFn: () => getExpenses({ data: { month } }) });
@@ -49,6 +51,7 @@ function Expenses() {
   const daily = chalanDaily(data.chalans, month);
   const fromAdvance = advanceDaily(data.advance, month);
   const fromDay = dayClosingDaily(data.dayClosing, month);
+  const fromSalary = salaryDaily(data.salary, month);
   const manual = new Map(data.manual.map((e) => [`${e.date}|${e.field}`, e.amount]));
   /** Value of a column on a day: chalan-summed, manager-summed, or typed. */
   const cell = (k: string, d: string): number =>
@@ -63,10 +66,16 @@ function Expenses() {
           ? (fromAdvance.get(d)?.[k] ?? 0)
           : isDayFedColumn(k)
             ? (fromDay.get(d)?.[k] ?? 0)
-            : (manual.get(`${d}|${k}`) ?? 0);
+            : k === SALARY_FED_COLUMN
+              ? (fromSalary.get(d) ?? 0)
+              : (manual.get(`${d}|${k}`) ?? 0);
   const colTotal = (k: string) => Math.round(days.reduce((s, d) => s + cell(k, d), 0) * 100) / 100;
   const autoColumn = (k: string) =>
-    CHALAN_FED_COLUMNS.has(k) || isAdvanceFedColumn(k) || isRemainderColumn(k) || isDayFedColumn(k);
+    CHALAN_FED_COLUMNS.has(k) ||
+    isAdvanceFedColumn(k) ||
+    isRemainderColumn(k) ||
+    isDayFedColumn(k) ||
+    k === SALARY_FED_COLUMN;
   const label = new Date(`${month}-01T00:00:00`).toLocaleDateString("bn-BD", {
     month: "long",
     year: "numeric",

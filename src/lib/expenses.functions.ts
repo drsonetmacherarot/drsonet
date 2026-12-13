@@ -8,7 +8,7 @@ export const getExpenses = createServerFn({ method: "GET" })
   .handler(async ({ context, data }) => {
     const [y, m] = data.month.split("-").map(Number);
     const end = new Date(Date.UTC(y ?? 2000, m ?? 1, 0)).toISOString().slice(0, 10);
-    const [exp, ch, adv, day] = await Promise.all([
+    const [exp, ch, adv, day, salary] = await Promise.all([
       context.supabase
         .from("daily_expenses")
         .select("date,field,amount")
@@ -31,14 +31,21 @@ export const getExpenses = createServerFn({ method: "GET" })
         .in("field", ["surplus", "water"])
         .gte("date", `${data.month}-01`)
         .lte("date", end),
+      context.supabase
+        .from("salary_entries")
+        .select("date,slot,amount")
+        .gte("date", `${data.month}-01`)
+        .lte("date", end),
     ]);
-    if (exp.error || ch.error || adv.error || day.error)
+    if (exp.error || ch.error || adv.error || day.error || salary.error)
       throw new Error("আয় ব্যয় দেখার অনুমতি নেই অথবা তথ্য পাওয়া যায়নি");
     return {
       manual: exp.data.map((e) => ({ ...e, amount: Number(e.amount) })),
       chalans: ch.data,
       advance: adv.data.map((e) => ({ ...e, amount: Number(e.amount) })),
       dayClosing: day.data.map((e) => ({ ...e, amount: Number(e.amount) })),
+      // ম্যানাজার বেতন: the day's total is the বেতন column.
+      salary: salary.data.map((e) => ({ ...e, amount: Number(e.amount) })),
     };
   });
 

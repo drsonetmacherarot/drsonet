@@ -253,6 +253,13 @@
       "when": 1797280000000,
       "tag": "0035_supplier_sheet_rent_ebill",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797290000000,
+      "tag": "0036_manager_salary",
+      "breakpoints": true
     }
   ]
 }

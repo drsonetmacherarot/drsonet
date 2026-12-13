@@ -77,6 +77,81 @@ export type Database = {
           },
         ];
       };
+      salary_attendance: {
+        Row: {
+          date: string;
+          note: string;
+          present: number | null;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          date: string;
+          note?: string;
+          present?: number | null;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          date?: string;
+          note?: string;
+          present?: number | null;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [];
+      };
+      salary_entries: {
+        Row: {
+          amount: number;
+          date: string;
+          id: string;
+          slot: number;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount?: number;
+          date: string;
+          id?: string;
+          slot: number;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          amount?: number;
+          date?: string;
+          id?: string;
+          slot?: number;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [];
+      };
+      salary_staff: {
+        Row: {
+          name: string;
+          slot: number;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          name?: string;
+          slot: number;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          name?: string;
+          slot?: number;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [];
+      };
       advance_day_entries: {
         Row: {
           amount: number;

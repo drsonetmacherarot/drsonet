@@ -73,6 +73,9 @@ export function advanceDaily(
   return out;
 }
 
+/** আয় ব্যয় বেতন column ← ম্যানাজার বেতন section (day's total of all employees), shown read-only. */
+export const SALARY_FED_COLUMN = "salary";
+
 /** আয় ব্যয় column ← ম্যানাজার পুরো দিনের হিসাব field (advance_day_entries), shown read-only. */
 export const DAY_FED_COLUMNS = { surplus: "surplus", water: "water" } as const;
 export type DayFedKey = keyof typeof DAY_FED_COLUMNS;
