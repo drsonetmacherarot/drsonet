@@ -14,7 +14,7 @@
 ## APK বানানো
 
 1. `android/gradle.properties`-এ `appUrl=` লাইনে ওয়েবসাইটের ঠিকানা দিন
-   (যেমন `https://drsonet.xxxx.workers.dev/`), তারপর GitHub-এ push করুন।
+   (যেমন `https://drsonetmacherarot.site/`), তারপর GitHub-এ push করুন।
 2. GitHub-এ রিপোজিটরির **Actions → Android APK** খুলুন। সবুজ টিক হলে নিচের
    **Artifacts** থেকে `drsonet-apk` নামিয়ে zip খুলুন, ভেতরে `.apk` ফাইল।
 3. ফাইলটা ফোনে পাঠিয়ে খুলুন ("অজানা উৎস থেকে ইনস্টল" অনুমতি চাইলে দিন)।

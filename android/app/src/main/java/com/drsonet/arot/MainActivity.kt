@@ -52,7 +52,7 @@ class MainActivity : Activity() {
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
-                if (uri.scheme == "https" && uri.host == appHost) return false
+                if (uri.scheme == "https" && (uri.host == appHost || uri.host == "www.$appHost")) return false
                 openExternally(uri)
                 return true
             }
