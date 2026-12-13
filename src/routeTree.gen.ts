@@ -15,6 +15,7 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as AuthenticatedActivityRouteImport } from './routes/_authenticated/activity'
 import { Route as AuthenticatedAdvanceRouteImport } from './routes/_authenticated/advance'
+import { Route as AuthenticatedAdvanceLedgerRouteImport } from './routes/_authenticated/advance-ledger'
 import { Route as AuthenticatedChalansRouteImport } from './routes/_authenticated/chalans'
 import { Route as AuthenticatedDagRouteImport } from './routes/_authenticated/dag'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
@@ -58,6 +59,12 @@ const AuthenticatedAdvanceRoute = AuthenticatedAdvanceRouteImport.update({
   path: '/advance',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedAdvanceLedgerRoute =
+  AuthenticatedAdvanceLedgerRouteImport.update({
+    id: '/advance-ledger',
+    path: '/advance-ledger',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedChalansRoute = AuthenticatedChalansRouteImport.update({
   id: '/chalans',
   path: '/chalans',
@@ -132,6 +139,7 @@ export interface FileRoutesByFullPath {
   '/setup': typeof SetupRoute
   '/activity': typeof AuthenticatedActivityRoute
   '/advance': typeof AuthenticatedAdvanceRoute
+  '/advance-ledger': typeof AuthenticatedAdvanceLedgerRoute
   '/chalans': typeof AuthenticatedChalansRoute
   '/dag': typeof AuthenticatedDagRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
@@ -152,6 +160,7 @@ export interface FileRoutesByTo {
   '/setup': typeof SetupRoute
   '/activity': typeof AuthenticatedActivityRoute
   '/advance': typeof AuthenticatedAdvanceRoute
+  '/advance-ledger': typeof AuthenticatedAdvanceLedgerRoute
   '/chalans': typeof AuthenticatedChalansRoute
   '/dag': typeof AuthenticatedDagRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
@@ -174,6 +183,7 @@ export interface FileRoutesById {
   '/setup': typeof SetupRoute
   '/_authenticated/activity': typeof AuthenticatedActivityRoute
   '/_authenticated/advance': typeof AuthenticatedAdvanceRoute
+  '/_authenticated/advance-ledger': typeof AuthenticatedAdvanceLedgerRoute
   '/_authenticated/chalans': typeof AuthenticatedChalansRoute
   '/_authenticated/dag': typeof AuthenticatedDagRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
@@ -196,6 +206,7 @@ export interface FileRouteTypes {
     | '/setup'
     | '/activity'
     | '/advance'
+    | '/advance-ledger'
     | '/chalans'
     | '/dag'
     | '/dashboard'
@@ -216,6 +227,7 @@ export interface FileRouteTypes {
     | '/setup'
     | '/activity'
     | '/advance'
+    | '/advance-ledger'
     | '/chalans'
     | '/dag'
     | '/dashboard'
@@ -237,6 +249,7 @@ export interface FileRouteTypes {
     | '/setup'
     | '/_authenticated/activity'
     | '/_authenticated/advance'
+    | '/_authenticated/advance-ledger'
     | '/_authenticated/chalans'
     | '/_authenticated/dag'
     | '/_authenticated/dashboard'
@@ -301,6 +314,13 @@ declare module '@tanstack/react-router' {
       path: '/advance'
       fullPath: '/advance'
       preLoaderRoute: typeof AuthenticatedAdvanceRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/advance-ledger': {
+      id: '/_authenticated/advance-ledger'
+      path: '/advance-ledger'
+      fullPath: '/advance-ledger'
+      preLoaderRoute: typeof AuthenticatedAdvanceLedgerRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/chalans': {
@@ -400,6 +420,7 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedActivityRoute: typeof AuthenticatedActivityRoute
   AuthenticatedAdvanceRoute: typeof AuthenticatedAdvanceRoute
+  AuthenticatedAdvanceLedgerRoute: typeof AuthenticatedAdvanceLedgerRoute
   AuthenticatedChalansRoute: typeof AuthenticatedChalansRoute
   AuthenticatedDagRoute: typeof AuthenticatedDagRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
@@ -418,6 +439,7 @@ interface AuthenticatedRouteRouteChildren {
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedActivityRoute: AuthenticatedActivityRoute,
   AuthenticatedAdvanceRoute: AuthenticatedAdvanceRoute,
+  AuthenticatedAdvanceLedgerRoute: AuthenticatedAdvanceLedgerRoute,
   AuthenticatedChalansRoute: AuthenticatedChalansRoute,
   AuthenticatedDagRoute: AuthenticatedDagRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,

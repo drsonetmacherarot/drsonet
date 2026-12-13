@@ -128,3 +128,19 @@ export const addManagerCash = createServerFn({ method: "POST" })
     if (error) throw new Error("নতুন হাতে ক্যাশ যোগ হয়নি। আবার চেষ্টা করুন");
     return { ok: true };
   });
+
+export const getAdvanceLedger = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    z
+      .object({ from: z.iso.date(), to: z.iso.date() })
+      .refine((d) => d.from <= d.to, "শুরুর তারিখ শেষের তারিখের আগে দিন"),
+  )
+  .handler(async ({ context, data }) => {
+    const { data: rows, error } = await context.supabase.rpc("advance_ledger", {
+      _from: data.from,
+      _to: data.to,
+    });
+    if (error) throw new Error("অগ্রিম খাতা দেখার অনুমতি নেই অথবা তথ্য পাওয়া যায়নি");
+    return rows.map((r) => ({ ...r, amount: Number(r.amount) }));
+  });

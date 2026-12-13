@@ -30,6 +30,8 @@ function Advance() {
     mutationFn: saveEntry,
     onSuccess: (_, variables) => {
       void qc.invalidateQueries({ queryKey: ["advance", variables.data.date] });
+      // অগ্রিম প্রদান / আদায় feed the অগ্রিম খাতা page.
+      void qc.invalidateQueries({ queryKey: ["advance-ledger"] });
       // বিবিধ amounts feed the আয় ব্যয় sheet.
       void qc.invalidateQueries({ queryKey: ["expenses", variables.data.date.slice(0, 7)] });
       void qc.invalidateQueries({ queryKey: ["dashboard", "owner"], refetchType: "none" });

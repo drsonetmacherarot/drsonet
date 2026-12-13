@@ -463,6 +463,17 @@ export type Database = {
     };
     Functions: {
       assign_chalan_number: { Args: { _id: string }; Returns: number };
+      advance_ledger: {
+        Args: { _from: string; _to: string };
+        Returns: {
+          id: string;
+          date: string;
+          field: string;
+          name: string;
+          address: string;
+          amount: number;
+        }[];
+      };
       advance_name_suggestions: {
         Args: { _date: string };
         Returns: { name: string; balance: number }[];

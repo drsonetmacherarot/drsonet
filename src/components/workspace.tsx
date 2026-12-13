@@ -17,6 +17,7 @@ import {
   Truck,
   ContactRound,
   HandCoins,
+  NotebookText,
 } from "lucide-react";
 import { type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -119,6 +120,10 @@ export function Workspace({
             <HandCoins size={20} />
             ম্যানাজার
           </Link>
+          <Link to="/advance-ledger" activeProps={{ className: "active" }}>
+            <NotebookText size={20} />
+            অগ্রিম খাতা
+          </Link>
           <div className="px-3 pt-4 text-xs text-muted-foreground">ব্যবস্থাপনা</div>
           {data.isAdmin && (
             <>
@@ -202,7 +207,11 @@ export function Workspace({
             <span className="text-xs">আয় ব্যয়</span>
           </Link>
         ) : (
-          <Button disabled variant="ghost" className="h-auto flex-col gap-1 px-0 text-muted-foreground">
+          <Button
+            disabled
+            variant="ghost"
+            className="h-auto flex-col gap-1 px-0 text-muted-foreground"
+          >
             <Wallet size={21} />
             <span className="text-xs">আয় ব্যয়</span>
           </Button>
