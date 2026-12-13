@@ -116,14 +116,14 @@ function BuyerDirectory() {
     <Workspace title="খতিয়ান (দাগ)" caption="পাইকারের নামে ক্লিক করে তার সব চালানের হিসাব দেখুন">
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
         <label className="relative w-full max-w-md">
-          <Search className="absolute left-3 top-3 size-5 text-muted-foreground" />
           <input
-            className="simple-input pl-10"
+            className="simple-input pr-10"
             aria-label="পাইকার খুঁজুন"
             placeholder="নাম, ঠিকানা বা ফোন"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
+          <Search className="pointer-events-none absolute right-3 top-3 size-5 text-muted-foreground" />
         </label>
         {canCreate && (
           <Button onClick={() => openForm()}>
