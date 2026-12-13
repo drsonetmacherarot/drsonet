@@ -762,7 +762,8 @@ button {
 .receipt-table td { padding: 10px 8px; border-bottom: 1px solid #999; vertical-align: top; }
 .receipt-totals { display: flex; flex-direction: column; margin: 24px 0 0 auto; width: 46%; }
 .receipt-line { border-bottom: 3px solid #000; padding-bottom: 6px; margin-bottom: 6px; }
-.receipt-net { border-top: 3px solid #000; margin-top: 24px; padding-top: 16px; text-align: right; font-size: 50px; font-weight: 700; }
+/* padding-bottom = two more lines of this text (2 × 1.5em), so the printer's cut lands in blank paper, not on the total */
+.receipt-net { border-top: 3px solid #000; margin-top: 24px; padding-top: 16px; padding-bottom: 3em; text-align: right; font-size: 50px; font-weight: 700; }
 /* Responsive safeguards for every device size. */
 html {
   -webkit-text-size-adjust: 100%;
