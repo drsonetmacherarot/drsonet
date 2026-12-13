@@ -23,7 +23,7 @@ const data = {
     { date: "2026-01-05", field: "breakfast", amount: 60 },
     { date: "2026-03-02", field: "grameen", amount: 20 },
     { date: "2026-03-02", field: "cashback", amount: 5 },
-    { date: "2026-03-02", field: "link", amount: 999 }, // not in মোট খরচ
+    { date: "2026-03-02", field: "link", amount: 999 },
   ],
   dayClosing: [{ date: "2026-03-02", field: "water", amount: 30 }],
   salary: [{ date: "2026-01-05", amount: 800 }],
@@ -42,6 +42,9 @@ describe("আয় ব্যয় ড্যাশবোর্ড", () => {
       "Rent",
       "E Bill",
       "তেল",
+      "A.P",
+      "R.P",
+      "লিংক",
     ]);
     expect(DASHBOARD_INCOME.map(([, l]) => l)).toEqual([
       "আড়ৎ",
@@ -68,12 +71,12 @@ describe("আয় ব্যয় ড্যাশবোর্ড", () => {
       rpp: 100,
     });
     expect(jan.costs).toMatchObject({ salary: 800, breakfast: 60 });
-    expect([jan.totalIncome, jan.totalCost, jan.gross, jan.net]).toEqual([1200, 860, 10000, 9000]);
+    expect([jan.totalIncome, jan.totalCost, jan.gross, jan.net]).toEqual([1200, 1160, 10000, 9000]);
     const mar = y.months[2]!.summary;
-    // A.P.P 500 (no A.P), সুট 50, পানি 30; গ্রামীণ 20 + ক্যাশব্যাক 5; লিংক is not counted here.
-    expect([mar.totalIncome, mar.totalCost]).toEqual([1580, 25]);
+    // A.P.P 500 (no A.P), সুট 50, পানি 30; গ্রামীণ 20 + ক্যাশব্যাক 5 + লিংক 999.
+    expect([mar.totalIncome, mar.totalCost]).toEqual([1580, 1024]);
     expect(y.months[1]!.summary.totalIncome).toBe(0);
-    expect(y.total).toMatchObject({ totalIncome: 2780, totalCost: 885, gross: 20000, net: 18000 });
+    expect(y.total).toMatchObject({ totalIncome: 2780, totalCost: 2184, gross: 20000, net: 18000 });
   });
 
   it("lists the year's months and shows a month's summary on click", () => {
@@ -95,9 +98,18 @@ describe("আয় ব্যয় ড্যাশবোর্ড", () => {
     expect(screen.getByRole("heading", { name: "মার্চ ২০২৬" })).toBeInTheDocument();
     const income = screen.getByLabelText("মোট আয়");
     expect(within(income).getByText("৳ ৫০০")).toBeInTheDocument(); // সমিতি (A.P.P)
-    expect(within(screen.getByLabelText("মোট খরচ")).getByText("৳ ২৫")).toBeInTheDocument();
+    expect(within(screen.getByLabelText("মোট খরচ")).getByText("৳ ১,০২৪")).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("বছর"), { target: { value: "2025" } });
     expect(onYear).toHaveBeenCalledWith(2025);
+  });
+
+  it("মোট আয় − মোট খরচ equals the month's N.D.P", async () => {
+    const { monthIncomeExpense } = await import("@/lib/expenses");
+    const y = yearSummary(data, 2026);
+    for (const m of y.months) {
+      const n = monthIncomeExpense(data, m.month);
+      expect([m.summary.totalIncome, m.summary.totalCost]).toEqual([n.income, n.expense]);
+    }
   });
 });

@@ -12,6 +12,9 @@ export const DASHBOARD_COSTS = [
   ["rent", "Rent"],
   ["ebill", "E Bill"],
   ["oil", "তেল"],
+  ["ap", "A.P"],
+  ["rp", "R.P"],
+  ["link", "লিংক"],
 ] as const;
 export const DASHBOARD_INCOME = [
   ["commission", "আড়ৎ"],
