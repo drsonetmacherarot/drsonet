@@ -58,16 +58,16 @@ export function PeriodView({ title, s }: { title: string; s: PeriodSummary }) {
   return (
     <div>
       <h3 className="mt-5 text-lg font-bold">{title}</h3>
-      <div className="mt-3 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <div className="mt-3 grid items-start gap-4 md:grid-cols-2 2xl:grid-cols-4">
         <Card title="টোটাল সামারি">
           <div className="grid grid-cols-2 gap-3">
             <div>
               <div className="text-sm text-muted-foreground">মোট আয়</div>
-              <strong className="text-xl">{taka(s.totalIncome)}</strong>
+              <strong className="whitespace-nowrap text-xl">{taka(s.totalIncome)}</strong>
             </div>
             <div>
               <div className="text-sm text-muted-foreground">মোট ব্যয়</div>
-              <strong className="text-xl">{taka(s.totalCost)}</strong>
+              <strong className="whitespace-nowrap text-xl">{taka(s.totalCost)}</strong>
             </div>
           </div>
         </Card>
@@ -75,11 +75,11 @@ export function PeriodView({ title, s }: { title: string; s: PeriodSummary }) {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <div className="text-sm text-muted-foreground">মোট কাঁচা দাম</div>
-              <strong className="text-xl">{taka(s.gross)}</strong>
+              <strong className="whitespace-nowrap text-xl">{taka(s.gross)}</strong>
             </div>
             <div>
               <div className="text-sm text-muted-foreground">মোট পাকা দাম</div>
-              <strong className="text-xl">{taka(s.net)}</strong>
+              <strong className="whitespace-nowrap text-xl">{taka(s.net)}</strong>
             </div>
           </div>
         </Card>
