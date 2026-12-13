@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Workspace } from "@/components/workspace";
+import { ExpenseDashboard } from "@/components/expense-dashboard";
 import { chalanHead } from "@/lib/chalan-queries";
 import { bn, dhakaDate } from "@/lib/chalan-schema";
 import { getExpenses, saveExpense } from "@/lib/expenses.functions";
@@ -39,6 +40,7 @@ function Expenses() {
     mutationFn: save,
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["expenses", month] });
+      void qc.invalidateQueries({ queryKey: ["expense-year"] });
       void qc.invalidateQueries({ queryKey: ["dashboard", "owner"], refetchType: "none" });
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "সংরক্ষণ হয়নি"),
@@ -60,6 +62,7 @@ function Expenses() {
 
   return (
     <Workspace title="আয় ব্যয়" caption={label}>
+      <ExpenseDashboard />
       <div className="mt-6 flex items-center gap-3">
         <input
           type="month"

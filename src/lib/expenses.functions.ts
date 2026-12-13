@@ -3,46 +3,109 @@ import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
+import { yearSummary } from "@/lib/expense-dashboard";
 
 type Client = SupabaseClient<Database>;
 
-/** Loads one month (YYYY-MM) of everything the আয় ব্যয় sheet is built from. */
-export async function loadExpenseMonth(supabase: Client, month: string) {
-  const [y, m] = month.split("-").map(Number);
-  const start = `${month}-01`;
-  const end = new Date(Date.UTC(y ?? 2000, m ?? 1, 0)).toISOString().slice(0, 10);
+const PAGE = 1000;
+
+/** Reads every row of a query, a page at a time (PostgREST returns at most 1000 rows per request). */
+export async function fetchAll<T>(
+  page: (
+    from: number,
+    to: number,
+  ) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await page(from, from + PAGE - 1);
+    if (error || !data) throw new Error("আয় ব্যয় দেখার অনুমতি নেই অথবা তথ্য পাওয়া যায়নি");
+    rows.push(...data);
+    if (data.length < PAGE) return rows;
+  }
+}
+
+/** Loads everything the আয় ব্যয় sheet is built from, for dates start..end (inclusive). */
+export async function loadExpenseRange(supabase: Client, start: string, end: string) {
   const [exp, ch, adv, day, salary] = await Promise.all([
-    supabase.from("daily_expenses").select("date,field,amount").gte("date", start).lte("date", end),
-    supabase
-      .from("chalans")
-      .select("date,weight,gross,net,commission,tax,labor,association,expenses,extra")
-      .eq("deleted", false)
-      .gte("date", start)
-      .lte("date", end),
-    supabase
-      .from("advance_entries")
-      .select("date,field,amount")
-      .gte("date", start)
-      .lte("date", end),
-    supabase
-      .from("advance_day_entries")
-      .select("date,field,amount")
-      .in("field", ["surplus", "water"])
-      .gte("date", start)
-      .lte("date", end),
+    fetchAll((a, b) =>
+      supabase
+        .from("daily_expenses")
+        .select("date,field,amount")
+        .gte("date", start)
+        .lte("date", end)
+        .order("id")
+        .range(a, b),
+    ),
+    fetchAll((a, b) =>
+      supabase
+        .from("chalans")
+        .select("date,weight,gross,net,commission,tax,labor,association,expenses,extra")
+        .eq("deleted", false)
+        .gte("date", start)
+        .lte("date", end)
+        .order("id")
+        .range(a, b),
+    ),
+    fetchAll((a, b) =>
+      supabase
+        .from("advance_entries")
+        .select("date,field,amount")
+        .gte("date", start)
+        .lte("date", end)
+        .order("id")
+        .range(a, b),
+    ),
+    fetchAll((a, b) =>
+      supabase
+        .from("advance_day_entries")
+        .select("date,field,amount")
+        .in("field", ["surplus", "water"])
+        .gte("date", start)
+        .lte("date", end)
+        .order("id")
+        .range(a, b),
+    ),
     // ম্যানাজার বেতন: the day's total is the বেতন column.
-    supabase.from("salary_entries").select("date,slot,amount").gte("date", start).lte("date", end),
+    fetchAll((a, b) =>
+      supabase
+        .from("salary_entries")
+        .select("date,slot,amount")
+        .gte("date", start)
+        .lte("date", end)
+        .order("id")
+        .range(a, b),
+    ),
   ]);
-  if (exp.error || ch.error || adv.error || day.error || salary.error)
-    throw new Error("আয় ব্যয় দেখার অনুমতি নেই অথবা তথ্য পাওয়া যায়নি");
   return {
-    manual: exp.data.map((e) => ({ ...e, amount: Number(e.amount) })),
-    chalans: ch.data,
-    advance: adv.data.map((e) => ({ ...e, amount: Number(e.amount) })),
-    dayClosing: day.data.map((e) => ({ ...e, amount: Number(e.amount) })),
-    salary: salary.data.map((e) => ({ ...e, amount: Number(e.amount) })),
+    manual: exp.map((e) => ({ ...e, amount: Number(e.amount) })),
+    chalans: ch,
+    advance: adv.map((e) => ({ ...e, amount: Number(e.amount) })),
+    dayClosing: day.map((e) => ({ ...e, amount: Number(e.amount) })),
+    salary: salary.map((e) => ({ ...e, amount: Number(e.amount) })),
   };
 }
+
+const lastDay = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+
+/** Loads one month (YYYY-MM) of the আয় ব্যয় sheet. */
+export function loadExpenseMonth(supabase: Client, month: string) {
+  const [y, m] = month.split("-").map(Number);
+  return loadExpenseRange(supabase, `${month}-01`, lastDay(y ?? 2000, m ?? 1));
+}
+
+/** আয় ব্যয় dashboard: the whole year's summary and each month's. */
+export const getExpenseYear = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ year: z.number().int().min(2000).max(2100) }))
+  .handler(async ({ context, data }) => {
+    const rows = await loadExpenseRange(
+      context.supabase,
+      `${data.year}-01-01`,
+      lastDay(data.year, 12),
+    );
+    return yearSummary(rows, data.year);
+  });
 
 export const getExpenses = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
