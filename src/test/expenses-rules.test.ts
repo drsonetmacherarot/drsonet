@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ADVANCE_FED_COLUMNS, CHALAN_COLUMNS, CHALAN_FED_COLUMNS, MANUAL_COLUMNS, advanceDaily, chalanDaily } from "@/lib/expenses";
+import { ADVANCE_FED_COLUMNS, CHALAN_COLUMNS, CHALAN_FED_COLUMNS, MANUAL_COLUMNS, REMAINDER_COLUMNS, advanceDaily, chalanDaily, remainder } from "@/lib/expenses";
 
 const row = {
   date: "2026-12-12",
@@ -64,5 +64,26 @@ describe("ম্যানাজারের বিবিধ → আয় ব্
     );
     expect(daily.get("2026-12-12")).toEqual({ boxys: 80, breakfast: 20, ap: 15, rp: 10, cb: 7, van: 10 });
     expect(daily.has("2026-11-30")).toBe(false);
+  });
+});
+
+describe("A.P.P ও R.P.P (অবশিষ্ট)", () => {
+  it("A.P.P = চালানের সমিতি − A.P, R.P.P = চালানের খাজনা − R.P (owner's example: 500 − 300 = 200)", () => {
+    const chalan = { ...row, association: 500, tax: 500 };
+    const day = chalanDaily([chalan], "2026-12").get("2026-12-12")!;
+    const paid = advanceDaily(
+      [
+        { date: "2026-12-12", field: "association", amount: 300 },
+        { date: "2026-12-12", field: "tax", amount: 300 },
+      ],
+      "2026-12",
+    ).get("2026-12-12")!;
+    expect(REMAINDER_COLUMNS).toEqual({ app: { chalan: "association", paid: "ap" }, rpp: { chalan: "tax", paid: "rp" } });
+    expect(remainder(day[REMAINDER_COLUMNS.app.chalan], paid[REMAINDER_COLUMNS.app.paid])).toBe(200);
+    expect(remainder(day[REMAINDER_COLUMNS.rpp.chalan], paid[REMAINDER_COLUMNS.rpp.paid])).toBe(200);
+  });
+  it("is the full chalan amount when nothing is deposited, and negative if more is deposited", () => {
+    expect(remainder(500, 0)).toBe(500);
+    expect(remainder(500, 600)).toBe(-100);
   });
 });

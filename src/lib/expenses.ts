@@ -63,6 +63,20 @@ export function advanceDaily(
   return out;
 }
 
+/**
+ * Remainder columns: chalan charge minus what was deposited.
+ * A.P.P = chalan সমিতি − A.P, R.P.P = chalan খাজনা − R.P (per day; negative if more was deposited than collected).
+ */
+export const REMAINDER_COLUMNS = {
+  app: { chalan: "association", paid: "ap" },
+  rpp: { chalan: "tax", paid: "rp" },
+} as const;
+export type RemainderKey = keyof typeof REMAINDER_COLUMNS;
+export const isRemainderColumn = (key: string): key is RemainderKey => key in REMAINDER_COLUMNS;
+export function remainder(chalanAmount: number, paid: number) {
+  return Math.round((chalanAmount - paid) * 100) / 100;
+}
+
 /** Columns shown among the manual ones but summed from chalans (সুট is entered on printed chalans). */
 export const CHALAN_FED_COLUMNS: ReadonlySet<string> = new Set(["extra"]);
 export type ChalanKey = (typeof CHALAN_COLUMNS)[number][0] | "extra";
