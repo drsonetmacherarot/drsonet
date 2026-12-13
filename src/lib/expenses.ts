@@ -63,6 +63,29 @@ export function advanceDaily(
   return out;
 }
 
+/** আয় ব্যয় column ← ম্যানাজার পুরো দিনের হিসাব field (advance_day_entries), shown read-only. */
+export const DAY_FED_COLUMNS = { surplus: "surplus", water: "water" } as const;
+export type DayFedKey = keyof typeof DAY_FED_COLUMNS;
+export const isDayFedColumn = (key: string): key is DayFedKey => key in DAY_FED_COLUMNS;
+/** Per-date values of the day-closing fields that feed আয় ব্যয়. */
+export function dayClosingDaily(
+  entries: Array<{ date: string; field: string; amount: number | string }>,
+  month: string,
+) {
+  const out = new Map<string, Record<DayFedKey, number>>();
+  for (const e of entries) {
+    if (!e.date.startsWith(month)) continue;
+    const col = (Object.keys(DAY_FED_COLUMNS) as DayFedKey[]).find(
+      (k) => DAY_FED_COLUMNS[k] === e.field,
+    );
+    if (!col) continue;
+    const d = out.get(e.date) ?? { surplus: 0, water: 0 };
+    d[col] = Math.round((d[col] + Number(e.amount)) * 100) / 100;
+    out.set(e.date, d);
+  }
+  return out;
+}
+
 /**
  * Remainder columns: chalan charge minus what was deposited.
  * A.P.P = chalan সমিতি − A.P, R.P.P = chalan খাজনা − R.P (per day; negative if more was deposited than collected).

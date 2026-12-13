@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ADVANCE_FED_COLUMNS, CHALAN_COLUMNS, CHALAN_FED_COLUMNS, MANUAL_COLUMNS, REMAINDER_COLUMNS, advanceDaily, chalanDaily, remainder } from "@/lib/expenses";
+import { ADVANCE_FED_COLUMNS, DAY_FED_COLUMNS, dayClosingDaily, CHALAN_COLUMNS, CHALAN_FED_COLUMNS, MANUAL_COLUMNS, REMAINDER_COLUMNS, advanceDaily, chalanDaily, remainder } from "@/lib/expenses";
 
 const row = {
   date: "2026-12-12",
@@ -85,5 +85,25 @@ describe("A.P.P ও R.P.P (অবশিষ্ট)", () => {
   it("is the full chalan amount when nothing is deposited, and negative if more is deposited", () => {
     expect(remainder(500, 0)).toBe(500);
     expect(remainder(500, 600)).toBe(-100);
+  });
+});
+
+describe("উদ্বৃত্ত ও পানি ← পুরো দিনের হিসাব", () => {
+  it("fills the আয় ব্যয় উদ্বৃত্ত and পানি columns from the day closing, per date", () => {
+    const label = (k: string) => MANUAL_COLUMNS.find(([key]) => key === k)?.[1];
+    expect(Object.keys(DAY_FED_COLUMNS).map(label)).toEqual(["উদ্বৃত্ত", "পানি"]);
+    const daily = dayClosingDaily(
+      [
+        { date: "2026-12-12", field: "surplus", amount: 150 },
+        { date: "2026-12-12", field: "water", amount: "50" },
+        { date: "2026-12-12", field: "purchase", amount: 999 },
+        { date: "2026-12-13", field: "water", amount: 20 },
+        { date: "2026-11-30", field: "surplus", amount: 7 },
+      ],
+      "2026-12",
+    );
+    expect(daily.get("2026-12-12")).toEqual({ surplus: 150, water: 50 });
+    expect(daily.get("2026-12-13")).toEqual({ surplus: 0, water: 20 });
+    expect(daily.has("2026-11-30")).toBe(false);
   });
 });

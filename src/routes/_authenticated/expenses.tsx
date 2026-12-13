@@ -15,6 +15,8 @@ import {
   chalanDaily,
   isAdvanceFedColumn,
   isRemainderColumn,
+  isDayFedColumn,
+  dayClosingDaily,
   REMAINDER_COLUMNS,
   remainder,
   monthDays,
@@ -46,6 +48,7 @@ function Expenses() {
   const days = monthDays(month);
   const daily = chalanDaily(data.chalans, month);
   const fromAdvance = advanceDaily(data.advance, month);
+  const fromDay = dayClosingDaily(data.dayClosing, month);
   const manual = new Map(data.manual.map((e) => [`${e.date}|${e.field}`, e.amount]));
   /** Value of a column on a day: chalan-summed, manager-summed, or typed. */
   const cell = (k: string, d: string): number =>
@@ -58,10 +61,12 @@ function Expenses() {
         ? (daily.get(d)?.[k as "gross"] ?? 0)
         : isAdvanceFedColumn(k)
           ? (fromAdvance.get(d)?.[k] ?? 0)
-          : (manual.get(`${d}|${k}`) ?? 0);
+          : isDayFedColumn(k)
+            ? (fromDay.get(d)?.[k] ?? 0)
+            : (manual.get(`${d}|${k}`) ?? 0);
   const colTotal = (k: string) => Math.round(days.reduce((s, d) => s + cell(k, d), 0) * 100) / 100;
   const autoColumn = (k: string) =>
-    CHALAN_FED_COLUMNS.has(k) || isAdvanceFedColumn(k) || isRemainderColumn(k);
+    CHALAN_FED_COLUMNS.has(k) || isAdvanceFedColumn(k) || isRemainderColumn(k) || isDayFedColumn(k);
   const label = new Date(`${month}-01T00:00:00`).toLocaleDateString("bn-BD", {
     month: "long",
     year: "numeric",
@@ -119,7 +124,9 @@ function Expenses() {
                               ? k === "app"
                                 ? "চালানের সমিতি − A.P (অবশিষ্ট)"
                                 : "চালানের খাজনা − R.P (অবশিষ্ট)"
-                              : "ম্যানাজার পাতার বিক্রেতাদের হিসাব থেকে স্বয়ংক্রিয়"
+                              : isDayFedColumn(k)
+                                ? "ম্যানাজার পাতার পুরো দিনের হিসাব থেকে স্বয়ংক্রিয়"
+                                : "ম্যানাজার পাতার বিক্রেতাদের হিসাব থেকে স্বয়ংক্রিয়"
                         }
                       >
                         {bn(cell(k, d))}

@@ -44,6 +44,8 @@ function Advance() {
     mutationFn: saveDay,
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["advance", date] });
+      // উদ্বৃত্ত ও পানি feed the আয় ব্যয় sheet.
+      void qc.invalidateQueries({ queryKey: ["expenses", date.slice(0, 7)] });
       void qc.invalidateQueries({ queryKey: ["dashboard", "owner"], refetchType: "none" });
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "দিনের হিসাব সংরক্ষণ হয়নি"),
