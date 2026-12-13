@@ -111,6 +111,7 @@ export type Database = {
           date: string;
           field: string;
           id: string;
+          party: string | null;
           supplier: string;
           updated_at: string;
           updated_by: string | null;
@@ -121,6 +122,7 @@ export type Database = {
           date: string;
           field: string;
           id?: string;
+          party?: string | null;
           supplier: string;
           updated_at?: string;
           updated_by?: string | null;
@@ -130,6 +132,7 @@ export type Database = {
           date?: string;
           field?: string;
           id?: string;
+          party?: string | null;
           supplier?: string;
           updated_at?: string;
           updated_by?: string | null;
@@ -460,6 +463,10 @@ export type Database = {
     };
     Functions: {
       assign_chalan_number: { Args: { _id: string }; Returns: number };
+      advance_name_suggestions: {
+        Args: { _date: string };
+        Returns: { name: string; balance: number }[];
+      };
       chalan_cash_total: { Args: { _date: string }; Returns: number };
       claim_bootstrap: { Args: Record<PropertyKey, never>; Returns: boolean };
       dag_entries: {

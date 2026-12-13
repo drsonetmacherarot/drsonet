@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { ADVANCE_DAY_FIELDS, cleanName, isAdvanceField } from "@/lib/advance";
+import { ADVANCE_DAY_FIELDS, cleanName, isAdvanceField, isNamedAdvanceField } from "@/lib/advance";
 import type { AdvanceDayField } from "@/lib/advance";
 import { managerCashAdditionSchema } from "./chalan-cash";
 
@@ -9,10 +9,10 @@ export const getAdvance = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ date: z.iso.date() }))
   .handler(async ({ context, data }) => {
-    const [ent, day, cash, additions, additionsTotal, chalans] = await Promise.all([
+    const [ent, day, cash, additions, additionsTotal, chalans, names] = await Promise.all([
       context.supabase
         .from("advance_entries")
-        .select("supplier,field,amount")
+        .select("supplier,field,amount,party")
         .eq("date", data.date)
         .order("updated_at"),
       context.supabase.from("advance_day_entries").select("field,amount").eq("date", data.date),
@@ -29,6 +29,7 @@ export const getAdvance = createServerFn({ method: "GET" })
         .select("supplier_name,gross,net")
         .eq("date", data.date)
         .eq("deleted", false),
+      context.supabase.rpc("advance_name_suggestions", { _date: data.date }),
     ]);
     if (ent.error || day.error || cash.error || additions.error || additionsTotal.error)
       throw new Error("অগ্রিম দেখার অনুমতি নেই অথবা তথ্য পাওয়া যায়নি");
@@ -40,6 +41,10 @@ export const getAdvance = createServerFn({ method: "GET" })
       chalans: chalans.error
         ? []
         : chalans.data.map((c) => ({ ...c, gross: Number(c.gross), net: Number(c.net) })),
+      // Supplier names for the অগ্রিম প্রদান / আদায় name boxes, with the advance still outstanding.
+      names: names.error
+        ? []
+        : names.data.map((n) => ({ name: n.name, balance: Number(n.balance) })),
       manual: ent.data.map((e) => ({ ...e, amount: Number(e.amount) })),
       day: day.data.map((e) => ({ ...e, amount: Number(e.amount) })),
     };
@@ -48,20 +53,39 @@ export const getAdvance = createServerFn({ method: "GET" })
 export const saveAdvance = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
-    z.object({
-      date: z.iso.date(),
-      supplier: z.string().transform(cleanName).pipe(z.string().min(1).max(200)),
-      field: z.string().refine(isAdvanceField, "সঠিক ঘর দিন"),
-      amount: z.number().finite().min(0).max(100000000),
-    }),
+    z
+      .object({
+        date: z.iso.date(),
+        supplier: z.string().transform(cleanName).pipe(z.string().min(1).max(200)),
+        field: z.string().refine(isAdvanceField, "সঠিক ঘর দিন"),
+        // Send amount, party (name), or both; only what is sent is changed.
+        amount: z.number().finite().min(0).max(100000000).optional(),
+        party: z
+          .string()
+          .transform(cleanName)
+          .pipe(z.string().max(200))
+          .transform((v) => v || null)
+          .nullable()
+          .optional(),
+      })
+      .refine((d) => d.amount !== undefined || d.party !== undefined, "কিছু লিখুন")
+      .refine(
+        (d) => d.party === undefined || isNamedAdvanceField(d.field),
+        "এই ঘরে নাম রাখা যায় না",
+      ),
   )
   .handler(async ({ context, data }) => {
-    const { error } = await context.supabase
-      .from("advance_entries")
-      .upsert(
-        { ...data, updated_by: context.userId, updated_at: new Date().toISOString() },
-        { onConflict: "date,supplier,field" },
-      );
+    const { amount, party, ...key } = data;
+    const { error } = await context.supabase.from("advance_entries").upsert(
+      {
+        ...key,
+        ...(amount === undefined ? {} : { amount }),
+        ...(party === undefined ? {} : { party }),
+        updated_by: context.userId,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "date,supplier,field" },
+    );
     if (error) throw new Error("সংরক্ষণ করা যায়নি অথবা অনুমতি নেই");
     return { ok: true };
   });

@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import {
   ADVANCE_AFTER_FIELDS,
   ADVANCE_MISC_FIELDS,
+  ADVANCE_NAMED_FIELDS,
   ADVANCE_PAID_FIELD,
   buildSupplierRows,
   newBoxysField,
@@ -14,9 +15,47 @@ import { bn } from "@/lib/chalan-schema";
 
 type Props = {
   chalans: Array<{ supplier_name: string; gross: number; net: number }>;
-  entries: Array<{ supplier: string; field: string; amount: number }>;
+  entries: Array<{ supplier: string; field: string; amount: number; party?: string | null }>;
+  /** Supplier names with the advance each still owes (given − collected). */
+  names?: Array<{ name: string; balance: number }>;
   onSave: (supplier: string, field: string, amount: number) => Promise<unknown>;
+  onSaveName?: (supplier: string, field: string, party: string) => Promise<unknown>;
 };
+
+const PAID_NAMES_LIST = "advance-paid-names";
+const COLLECT_NAMES_LIST = "advance-collect-names";
+
+/** Name box with suggestions; saves on blur when the name changed. */
+function NameInput({
+  label,
+  value,
+  list,
+  onCommit,
+}: {
+  label: string;
+  value: string;
+  list: string;
+  onCommit: (name: string) => void;
+}) {
+  return (
+    <input
+      key={value}
+      aria-label={label}
+      list={list}
+      autoComplete="off"
+      className="simple-input w-32 px-1 py-1"
+      placeholder="সাপ্লাইয়ারের নাম"
+      defaultValue={value}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+      }}
+      onBlur={(e) => {
+        const name = e.target.value.trim().replace(/\s+/g, " ");
+        if (name !== value) onCommit(name);
+      }}
+    />
+  );
+}
 
 /** One amount box; saves on blur when the value changed. */
 function AmountInput({
@@ -51,7 +90,13 @@ function AmountInput({
   );
 }
 
-export function AdvanceSupplierSheet({ chalans, entries, onSave }: Props) {
+export function AdvanceSupplierSheet({
+  chalans,
+  entries,
+  names = [],
+  onSave,
+  onSaveName = () => Promise.resolve(),
+}: Props) {
   const rows = buildSupplierRows(chalans, entries);
   const totals = supplierSheetTotals(rows);
   // New বক্সিস boxes not yet saved, per supplier.
@@ -62,7 +107,13 @@ export function AdvanceSupplierSheet({ chalans, entries, onSave }: Props) {
     );
   const dropPending = (supplier: string, field: string) =>
     setPending((p) => ({ ...p, [supplier]: (p[supplier] ?? []).filter((f) => f !== field) }));
+  const saveName = (supplier: string, field: string, party: string) =>
+    onSaveName(supplier, field, party).catch((e: unknown) =>
+      toast.error(e instanceof Error ? e.message : "নাম সংরক্ষণ হয়নি"),
+    );
   const otherMisc = ADVANCE_MISC_FIELDS.filter(([k]) => k !== "boxys");
+  // অগ্রিম আদায় suggests only suppliers who still owe an advance.
+  const owing = names.filter((n) => n.balance > 0);
 
   return (
     <section
@@ -74,7 +125,7 @@ export function AdvanceSupplierSheet({ chalans, entries, onSave }: Props) {
       </h2>
       <p className="mt-1 text-sm text-muted-foreground">
         এই তারিখের চালানের প্রতিটি বিক্রেতার জন্য একটি সারি; ঘরগুলো লিখে ঘরের বাইরে ক্লিক করলে
-        সংরক্ষণ হবে।
+        সংরক্ষণ হবে। অগ্রিম প্রদান ও অগ্রিম আদায়ে টাকার সাথে সাপ্লাইয়ারের নাম লিখুন।
       </p>
       {rows.length === 0 ? (
         <p className="mt-4">এই তারিখে কোনো চালান নেই।</p>
@@ -83,7 +134,11 @@ export function AdvanceSupplierSheet({ chalans, entries, onSave }: Props) {
           <table className="data-table min-w-[1500px] text-sm">
             <thead>
               <tr>
-                <th rowSpan={2}>{ADVANCE_PAID_FIELD[1]}</th>
+                {ADVANCE_NAMED_FIELDS.map(([k, l]) => (
+                  <th key={k} rowSpan={2}>
+                    {l}
+                  </th>
+                ))}
                 <th colSpan={ADVANCE_MISC_FIELDS.length + 1} className="text-center">
                   বিবিধ
                 </th>
@@ -111,9 +166,32 @@ export function AdvanceSupplierSheet({ chalans, entries, onSave }: Props) {
                     />
                   </td>
                 );
+                const named = (field: string, label: string, list: string) => (
+                  <td key={field} className="p-1 align-top">
+                    <div className="flex flex-col gap-1">
+                      <AmountInput
+                        label={`${r.supplier} ${label}`}
+                        value={r.values[field] ?? 0}
+                        onCommit={(amount) => void save(r.supplier, field, amount)}
+                      />
+                      <NameInput
+                        label={`${r.supplier} ${label} সাপ্লাইয়ারের নাম`}
+                        value={r.parties[field] ?? ""}
+                        list={list}
+                        onCommit={(name) => void saveName(r.supplier, field, name)}
+                      />
+                    </div>
+                  </td>
+                );
                 return (
                   <tr key={r.supplier}>
-                    {single(ADVANCE_PAID_FIELD[0], ADVANCE_PAID_FIELD[1])}
+                    {ADVANCE_NAMED_FIELDS.map(([k, l]) =>
+                      named(
+                        k,
+                        l,
+                        k === ADVANCE_PAID_FIELD[0] ? PAID_NAMES_LIST : COLLECT_NAMES_LIST,
+                      ),
+                    )}
                     <td className="p-1 align-top">
                       <div className="flex flex-col gap-1">
                         {r.boxys.map((b, i) => (
@@ -161,10 +239,12 @@ export function AdvanceSupplierSheet({ chalans, entries, onSave }: Props) {
                 );
               })}
               <tr className="font-bold">
-                <td>
-                  <span className="block text-xs">মোট</span>
-                  {bn(totals.fields[ADVANCE_PAID_FIELD[0]] ?? 0)}
-                </td>
+                {ADVANCE_NAMED_FIELDS.map(([k], i) => (
+                  <td key={k}>
+                    {i === 0 && <span className="block text-xs">মোট</span>}
+                    {bn(totals.fields[k] ?? 0)}
+                  </td>
+                ))}
                 {ADVANCE_MISC_FIELDS.map(([k]) => (
                   <td key={k}>{bn(totals.fields[k] ?? 0)}</td>
                 ))}
@@ -175,6 +255,16 @@ export function AdvanceSupplierSheet({ chalans, entries, onSave }: Props) {
               </tr>
             </tbody>
           </table>
+          <datalist id={PAID_NAMES_LIST}>
+            {names.map((n) => (
+              <option key={n.name} value={n.name} />
+            ))}
+          </datalist>
+          <datalist id={COLLECT_NAMES_LIST}>
+            {owing.map((n) => (
+              <option key={n.name} value={n.name} label={`অগ্রিম বাকি ${bn(n.balance)}`} />
+            ))}
+          </datalist>
         </div>
       )}
     </section>

@@ -1,6 +1,6 @@
 import { normalizeBuyerName } from "./dag";
 
-/** বিক্রেতার অগ্রিম sheet: one row per supplier per day. কাঁচা/পাকা দাম come from that day's chalans; the rest is typed. */
+/** বিক্রেতার অগ্রিম sheet: one row per supplier per day (from that day's chalans); the rest is typed. */
 export const ADVANCE_PAID_FIELD = ["advance_paid", "অগ্রিম প্রদান"] as const;
 /** বিবিধ sub-columns. বক্সিস is repeatable: each addition is its own entry "boxys:<id>". */
 export const ADVANCE_MISC_FIELDS = [
@@ -11,14 +11,19 @@ export const ADVANCE_MISC_FIELDS = [
   ["cashback", "ক্যাশব্যাক"],
   ["grameen", "গ্রামীণ"],
 ] as const;
+/** অগ্রিম আদায় sits next to অগ্রিম প্রদান; both carry the name of the supplier it is for. */
+export const ADVANCE_COLLECT_FIELD = ["advance_collect", "অগ্রিম আদায়"] as const;
+export const ADVANCE_NAMED_FIELDS = [ADVANCE_PAID_FIELD, ADVANCE_COLLECT_FIELD] as const;
+export const isNamedAdvanceField = (field: string) =>
+  field === ADVANCE_PAID_FIELD[0] || field === ADVANCE_COLLECT_FIELD[0];
 export const ADVANCE_AFTER_FIELDS = [
   ["cash_today", "আজকের নগদ"],
-  ["advance_collect", "অগ্রিম আদায়"],
   ["op", "O/P"],
   ["av", "A/V"],
 ] as const;
 const SINGLE_FIELDS: ReadonlySet<string> = new Set([
   ADVANCE_PAID_FIELD[0],
+  ADVANCE_COLLECT_FIELD[0],
   ...ADVANCE_MISC_FIELDS.filter(([k]) => k !== "boxys").map(([k]) => k),
   ...ADVANCE_AFTER_FIELDS.map(([k]) => k),
 ]);
@@ -32,12 +37,14 @@ export const newBoxysField = (now = Date.now(), rand = Math.random()) =>
     .padStart(2, "0")}`;
 
 type SheetChalan = { supplier_name: string; gross: number | string; net: number | string };
-type SheetEntry = { supplier: string; field: string; amount: number };
+type SheetEntry = { supplier: string; field: string; amount: number; party?: string | null };
 export type SupplierRow = {
   supplier: string;
   gross: number;
   net: number;
   values: Record<string, number>;
+  /** Name typed next to অগ্রিম প্রদান / অগ্রিম আদায়. */
+  parties: Record<string, string>;
   boxys: Array<{ field: string; amount: number }>;
   miscTotal: number;
 };
@@ -49,7 +56,15 @@ export function buildSupplierRows(chalans: SheetChalan[], entries: SheetEntry[])
     const key = normalizeBuyerName(name);
     let r = rows.get(key);
     if (!r) {
-      r = { supplier: cleanName(name), gross: 0, net: 0, values: {}, boxys: [], miscTotal: 0 };
+      r = {
+        supplier: cleanName(name),
+        gross: 0,
+        net: 0,
+        values: {},
+        parties: {},
+        boxys: [],
+        miscTotal: 0,
+      };
       rows.set(key, r);
     }
     return r;
@@ -64,7 +79,10 @@ export function buildSupplierRows(chalans: SheetChalan[], entries: SheetEntry[])
     const r = row(e.supplier);
     if (isBoxysField(e.field)) {
       if (e.amount > 0) r.boxys.push({ field: e.field, amount: e.amount });
-    } else r.values[e.field] = (r.values[e.field] ?? 0) + e.amount;
+    } else {
+      r.values[e.field] = (r.values[e.field] ?? 0) + e.amount;
+      if (e.party) r.parties[e.field] = e.party;
+    }
   }
   for (const r of rows.values()) {
     r.boxys.sort((a, b) => a.field.localeCompare(b.field));
@@ -80,7 +98,7 @@ export function buildSupplierRows(chalans: SheetChalan[], entries: SheetEntry[])
 export function supplierSheetTotals(rows: SupplierRow[]) {
   const sum = (pick: (r: SupplierRow) => number) => round(rows.reduce((s, r) => s + pick(r), 0));
   const fields: Record<string, number> = {};
-  for (const [k] of [ADVANCE_PAID_FIELD, ...ADVANCE_MISC_FIELDS, ...ADVANCE_AFTER_FIELDS])
+  for (const [k] of [...ADVANCE_NAMED_FIELDS, ...ADVANCE_MISC_FIELDS, ...ADVANCE_AFTER_FIELDS])
     fields[k] =
       k === "boxys"
         ? sum((r) => r.boxys.reduce((s, b) => s + b.amount, 0))

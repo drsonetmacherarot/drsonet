@@ -69,8 +69,12 @@ function Advance() {
         key={`sheet-${date}`}
         chalans={data.chalans}
         entries={data.manual}
+        names={data.names}
         onSave={(supplier, field, amount) =>
           entryMut.mutateAsync({ data: { date, supplier, field, amount } })
+        }
+        onSaveName={(supplier, field, party) =>
+          entryMut.mutateAsync({ data: { date, supplier, field, party } })
         }
       />
       <AdvanceDayClosing

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ADVANCE_AFTER_FIELDS,
+  ADVANCE_NAMED_FIELDS,
   ADVANCE_MISC_FIELDS,
   buildSupplierRows,
   isAdvanceField,
@@ -23,7 +24,7 @@ describe("বিক্রেতাদের হিসাব (advance supplier sh
     { supplier: "রহিম", field: "grameen", amount: 5 },
     { supplier: "রহিম", field: "cash_today", amount: 700 },
     { supplier: "রহিম", field: "gross", amount: 99999 },
-    { supplier: "আলী", field: "advance_collect", amount: 300 },
+    { supplier: "আলী", field: "advance_collect", amount: 300, party: "করিম" },
   ];
   const rows = buildSupplierRows(chalans, entries);
   const rahim = rows.find((r) => r.supplier === "রহিম")!;
@@ -37,12 +38,8 @@ describe("বিক্রেতাদের হিসাব (advance supplier sh
       "ক্যাশব্যাক",
       "গ্রামীণ",
     ]);
-    expect(ADVANCE_AFTER_FIELDS.map(([, l]) => l)).toEqual([
-      "আজকের নগদ",
-      "অগ্রিম আদায়",
-      "O/P",
-      "A/V",
-    ]);
+    expect(ADVANCE_AFTER_FIELDS.map(([, l]) => l)).toEqual(["আজকের নগদ", "O/P", "A/V"]);
+    expect(ADVANCE_NAMED_FIELDS.map(([, l]) => l)).toEqual(["অগ্রিম প্রদান", "অগ্রিম আদায়"]);
   });
   it("sums কাঁচা and পাকা দাম per supplier from that day's chalans", () => {
     expect(rahim).toMatchObject({ gross: 6000, net: 5600 });
@@ -80,5 +77,11 @@ describe("বিক্রেতাদের হিসাব (advance supplier sh
   });
   it("new বক্সিস keys sort in the order they are created", () => {
     expect(newBoxysField(1000, 0.9) < newBoxysField(2000, 0)).toBe(true);
+  });
+
+  it("keeps the supplier name typed next to অগ্রিম আদায়", () => {
+    const ali = rows.find((r) => r.supplier === "আলী")!;
+    expect(ali.parties["advance_collect"]).toBe("করিম");
+    expect(rahim.parties).toEqual({});
   });
 });
