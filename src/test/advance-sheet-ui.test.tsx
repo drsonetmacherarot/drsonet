@@ -12,9 +12,10 @@ describe("বিক্রেতাদের হিসাব table", () => {
         onSave={onSave}
       />,
     );
-    for (const h of ["বিক্রেতার নাম", "কাঁচা দাম", "পাকা দাম", "অগ্রিম প্রদান", "বিবিধ", "গ্রামীণ", "আজকের নগদ", "A/V"])
+    for (const h of ["অগ্রিম প্রদান", "বিবিধ", "গ্রামীণ", "আজকের নগদ", "A/V"])
       expect(screen.getAllByText(h).length).toBeGreaterThan(0);
-    expect(screen.getAllByText("৫,০০০").length).toBeGreaterThan(0);
+    for (const h of ["বিক্রেতার নাম", "কাঁচা দাম", "পাকা দাম"])
+      expect(screen.queryByText(h)).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "রহিম বক্সিস যোগ করুন" }));
     fireEvent.click(screen.getByRole("button", { name: "রহিম বক্সিস যোগ করুন" }));

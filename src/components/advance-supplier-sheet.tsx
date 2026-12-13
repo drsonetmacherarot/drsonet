@@ -73,23 +73,16 @@ export function AdvanceSupplierSheet({ chalans, entries, onSave }: Props) {
         বিক্রেতাদের হিসাব
       </h2>
       <p className="mt-1 text-sm text-muted-foreground">
-        কাঁচা ও পাকা দাম এই তারিখের চালান থেকে আসে; বাকি ঘরগুলো লিখে ঘরের বাইরে ক্লিক করলে সংরক্ষণ
-        হবে।
+        এই তারিখের চালানের প্রতিটি বিক্রেতার জন্য একটি সারি; ঘরগুলো লিখে ঘরের বাইরে ক্লিক করলে
+        সংরক্ষণ হবে।
       </p>
       {rows.length === 0 ? (
         <p className="mt-4">এই তারিখে কোনো চালান নেই।</p>
       ) : (
         <div className="invoice-table-scroll mt-4">
-          <table className="data-table min-w-[1900px] text-sm">
+          <table className="data-table min-w-[1500px] text-sm">
             <thead>
               <tr>
-                <th rowSpan={2}>বিক্রেতার নাম</th>
-                <th rowSpan={2} className="bg-secondary">
-                  কাঁচা দাম
-                </th>
-                <th rowSpan={2} className="bg-secondary">
-                  পাকা দাম
-                </th>
                 <th rowSpan={2}>{ADVANCE_PAID_FIELD[1]}</th>
                 <th colSpan={ADVANCE_MISC_FIELDS.length + 1} className="text-center">
                   বিবিধ
@@ -120,9 +113,6 @@ export function AdvanceSupplierSheet({ chalans, entries, onSave }: Props) {
                 );
                 return (
                   <tr key={r.supplier}>
-                    <td className="whitespace-nowrap font-medium">{r.supplier}</td>
-                    <td className="bg-secondary">{bn(r.gross)}</td>
-                    <td className="bg-secondary">{bn(r.net)}</td>
                     {single(ADVANCE_PAID_FIELD[0], ADVANCE_PAID_FIELD[1])}
                     <td className="p-1 align-top">
                       <div className="flex flex-col gap-1">
@@ -171,10 +161,10 @@ export function AdvanceSupplierSheet({ chalans, entries, onSave }: Props) {
                 );
               })}
               <tr className="font-bold">
-                <td>মোট</td>
-                <td>{bn(totals.gross)}</td>
-                <td>{bn(totals.net)}</td>
-                <td>{bn(totals.fields[ADVANCE_PAID_FIELD[0]] ?? 0)}</td>
+                <td>
+                  <span className="block text-xs">মোট</span>
+                  {bn(totals.fields[ADVANCE_PAID_FIELD[0]] ?? 0)}
+                </td>
                 {ADVANCE_MISC_FIELDS.map(([k]) => (
                   <td key={k}>{bn(totals.fields[k] ?? 0)}</td>
                 ))}
