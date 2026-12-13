@@ -47,6 +47,9 @@ export function ChalanEditor({
   const [editing, setEditing] = useState(!saved);
   const [date, setDate] = useState(saved?.date ?? dhakaDate());
   const [number, setNumber] = useState<number | null>(saved?.number ?? null);
+  const [numberInput, setNumberInput] = useState(saved?.number == null ? "" : String(saved.number));
+  // সুট is entered only after the chalan has been printed (has a number) and never prints on the receipt.
+  const printed = number !== null;
   const [supplier, setSupplier] = useState(saved?.supplier_name ?? "");
   const [address, setAddress] = useState(saved?.address ?? "");
   const [phone, setPhone] = useState(saved?.phone ?? "");
@@ -110,7 +113,7 @@ export function ChalanEditor({
   const totals = chalanTotals({
     items: numericRows,
     commission_rate: amount(rate),
-    suit: amount(suit),
+    suit: printed ? amount(suit) : 0,
     ...chargeOverrides,
   });
   function changeRow(index: number, key: keyof Entry, value: string) {
@@ -120,16 +123,22 @@ export function ChalanEditor({
     event.preventDefault();
     setError("");
     const parsed = chalanSchema.safeParse({
-      ...(saved ? { id: saved.id } : {}),
+      ...(saved
+        ? { id: saved.id, number: numberInput.trim() === "" ? null : amount(numberInput) }
+        : {}),
       date,
       supplier_name: supplier,
       address,
       phone,
       items: numericRows,
       commission_rate: amount(rate),
-      suit: amount(suit),
+      suit: printed ? amount(suit) : 0,
       ...chargeOverrides,
     });
+    if (printed && saved && numberInput.trim() === "") {
+      setError("প্রিন্ট হওয়া চালানের নং ফাঁকা রাখা যাবে না");
+      return;
+    }
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? "তথ্য সঠিক নয়");
       return;
@@ -137,6 +146,8 @@ export function ChalanEditor({
     setBusy(true);
     try {
       const result = await save({ data: parsed.data });
+      setNumber(result.number);
+      setNumberInput(result.number == null ? "" : String(result.number));
       // Mark related views stale without waiting for unrelated network reads.
       await cache.invalidateQueries({ queryKey: ["chalans"], refetchType: "none" });
       cache.setQueryData(chalanOptions(result.id).queryKey, result);
@@ -163,6 +174,7 @@ export function ChalanEditor({
         const result = await assign({ data: { id: saved.id } });
         assignedNumber = result.number;
         setNumber(result.number);
+        setNumberInput(String(result.number));
         void cache.invalidateQueries({ queryKey: ["chalans"], refetchType: "none" });
       }
       await new Promise<void>((resolve) =>
@@ -260,12 +272,27 @@ export function ChalanEditor({
               required
             />
           </label>
-          <div className="field-label">
-            চালান নং
-            <div className="simple-input mt-2 flex items-center">
-              {number === null ? "" : bn(number)}
+          {saved && editing ? (
+            <label className="field-label">
+              চালান নং
+              <input
+                aria-label="চালান নং"
+                className="simple-input mt-2"
+                inputMode="numeric"
+                placeholder={printed ? "" : "প্রিন্টের সময় স্বয়ংক্রিয়"}
+                value={numberInput}
+                onChange={(e) => setNumberInput(e.target.value)}
+                required={printed}
+              />
+            </label>
+          ) : (
+            <div className="field-label">
+              চালান নং
+              <div className="simple-input mt-2 flex items-center">
+                {number === null ? "" : bn(number)}
+              </div>
             </div>
-          </div>
+          )}
           <label className="field-label sm:col-span-2">
             বিক্রেতার নাম
             <input
@@ -524,21 +551,28 @@ export function ChalanEditor({
             </span>
             <span className="text-right">৳ {bn(totals.commission)}</span>
           </label>
-          <label className="grid grid-cols-[1fr_auto] items-center gap-3">
-            <span>সুট</span>
-            {editing ? (
-              <input
-                aria-label="সুট"
-                className="simple-input w-28 text-right"
-                inputMode="decimal"
-                placeholder="০"
-                value={suit}
-                onChange={(e) => setSuit(e.target.value)}
-              />
-            ) : (
-              <span>৳ {bn(totals.suit)}</span>
-            )}
-          </label>
+          {printed && (
+            <label className="grid grid-cols-[1fr_auto] items-center gap-3">
+              <span>সুট</span>
+              {editing ? (
+                <input
+                  aria-label="সুট"
+                  className="simple-input w-28 text-right"
+                  inputMode="decimal"
+                  placeholder="০"
+                  value={suit}
+                  onChange={(e) => setSuit(e.target.value)}
+                />
+              ) : (
+                <span>৳ {bn(totals.suit)}</span>
+              )}
+            </label>
+          )}
+          {printed && editing && (
+            <p className="text-xs text-muted-foreground">
+              সুট চালানে প্রিন্ট হবে না; আয় ব্যয়ের সুট কলামে যোগ হবে।
+            </p>
+          )}
           <div className="flex justify-between border-t border-border pt-3 font-semibold">
             <span>মোট খরচ</span>
             <span>৳ {bn(totals.expenses)}</span>
@@ -585,7 +619,6 @@ export function ChalanEditor({
           phone={phone}
           items={numericRows}
           commissionRate={amount(rate)}
-          suit={amount(suit)}
           taxOverride={chargeOverrides.tax_override}
           laborOverride={chargeOverrides.labor_override}
         />

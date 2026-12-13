@@ -11,7 +11,6 @@ type Props = {
   phone: string;
   items: ChalanItem[];
   commissionRate: number;
-  suit: number;
   taxOverride?: number | null;
   laborOverride?: number | null;
 };
@@ -21,7 +20,8 @@ export const ChalanReceipt = forwardRef<HTMLDivElement, Props>(function ChalanRe
   const t = chalanTotals({
     items: p.items,
     commission_rate: p.commissionRate,
-    suit: p.suit,
+    // সুট is never printed, so the receipt totals leave it out.
+    suit: 0,
     tax_override: p.taxOverride ?? null,
     labor_override: p.laborOverride ?? null,
   });
@@ -74,7 +74,6 @@ export const ChalanReceipt = forwardRef<HTMLDivElement, Props>(function ChalanRe
             <span>খাজনা: {bn(t.tax)} টাকা</span>
             <span>কুলি: {bn(t.labor)} টাকা</span>
             <span>আড়ৎ: {bn(t.commission)} টাকা</span>
-            <span>সুট: {bn(t.suit)} টাকা</span>
             <b>মোট খরচ: {bn(t.expenses)} টাকা</b>
           </div>
           <div className="receipt-net">মোট পাকা দাম: {bn(t.net)} টাকা</div>

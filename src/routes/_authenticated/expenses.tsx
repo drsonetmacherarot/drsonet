@@ -7,7 +7,7 @@ import { Workspace } from "@/components/workspace";
 import { chalanHead } from "@/lib/chalan-queries";
 import { bn, dhakaDate } from "@/lib/chalan-schema";
 import { getExpenses, saveExpense } from "@/lib/expenses.functions";
-import { CHALAN_COLUMNS, MANUAL_COLUMNS, chalanDaily, monthDays } from "@/lib/expenses";
+import { CHALAN_COLUMNS, CHALAN_FED_COLUMNS, MANUAL_COLUMNS, chalanDaily, monthDays } from "@/lib/expenses";
 
 const expensesOptions = (month: string) =>
   queryOptions({ queryKey: ["expenses", month], queryFn: () => getExpenses({ data: { month } }) });
@@ -49,7 +49,7 @@ function Expenses() {
             <tr>
               <th>ক্রম</th><th>তারিখ</th>
               {CHALAN_COLUMNS.map(([k, l]) => <th key={k} className="bg-secondary">{l}</th>)}
-              {MANUAL_COLUMNS.map(([k, l]) => <th key={k}>{l}</th>)}
+              {MANUAL_COLUMNS.map(([k, l]) => <th key={k} className={CHALAN_FED_COLUMNS.has(k) ? "bg-secondary" : undefined}>{l}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -59,6 +59,12 @@ function Expenses() {
                 <td className="whitespace-nowrap">{new Date(`${d}T00:00:00`).toLocaleDateString("bn-BD")}</td>
                 {CHALAN_COLUMNS.map(([k]) => <td key={k}>{bn(daily.get(d)?.[k] ?? 0)}</td>)}
                 {MANUAL_COLUMNS.map(([k, l]) => {
+                  if (CHALAN_FED_COLUMNS.has(k))
+                    return (
+                      <td key={k} className="bg-secondary" title="প্রিন্ট করা চালানের সুট থেকে স্বয়ংক্রিয়">
+                        {bn(daily.get(d)?.[k as "extra"] ?? 0)}
+                      </td>
+                    );
                   const v = manual.get(`${d}|${k}`) ?? 0;
                   return (
                     <td key={k} className="p-1">
@@ -83,7 +89,7 @@ function Expenses() {
             <tr className="font-bold">
               <td colSpan={2}>মোট</td>
               {CHALAN_COLUMNS.map(([k]) => <td key={k}>{bn(colTotal(k, true))}</td>)}
-              {MANUAL_COLUMNS.map(([k]) => <td key={k}>{bn(colTotal(k, false))}</td>)}
+              {MANUAL_COLUMNS.map(([k]) => <td key={k}>{bn(colTotal(k, CHALAN_FED_COLUMNS.has(k)))}</td>)}
             </tr>
           </tbody>
         </table>

@@ -16,7 +16,7 @@ export const getExpenses = createServerFn({ method: "GET" })
         .lte("date", end),
       context.supabase
         .from("chalans")
-        .select("date,weight,gross,net,commission,tax,labor,association,expenses")
+        .select("date,weight,gross,net,commission,tax,labor,association,expenses,extra")
         .eq("deleted", false)
         .gte("date", `${data.month}-01`)
         .lte("date", end),

@@ -24,7 +24,6 @@ export const MANUAL_COLUMNS = [
   ["extra", "সুট"],
   ["offer", "অফের"],
   ["op", "ও পি"],
-  ["augment", "অগমেন্ট"],
   ["rent", "Rent"],
   ["ebill", "E BILL"],
   ["water", "পানি"],
@@ -32,8 +31,10 @@ export const MANUAL_COLUMNS = [
   ["rpp", "R.P.P"],
   ["ndp", "N.D.P"],
 ] as const;
-export type ChalanKey = (typeof CHALAN_COLUMNS)[number][0];
-type ChalanRow = { date: string } & Record<ChalanKey, number | string>;
+/** Columns shown among the manual ones but summed from chalans (সুট is entered on printed chalans). */
+export const CHALAN_FED_COLUMNS: ReadonlySet<string> = new Set(["extra"]);
+export type ChalanKey = (typeof CHALAN_COLUMNS)[number][0] | "extra";
+type ChalanRow = { date: string; extra?: number | string } & Record<(typeof CHALAN_COLUMNS)[number][0], number | string>;
 
 /** Sums chalan figures per date for a month (YYYY-MM). */
 export function chalanDaily(chalans: ChalanRow[], month: string) {
@@ -49,8 +50,10 @@ export function chalanDaily(chalans: ChalanRow[], month: string) {
       labor: 0,
       association: 0,
       expenses: 0,
+      extra: 0,
     };
     for (const [k] of CHALAN_COLUMNS) d[k] += Number(c[k]);
+    d.extra += Number(c.extra ?? 0);
     out.set(c.date, d);
   }
   return out;

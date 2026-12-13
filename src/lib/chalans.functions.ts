@@ -42,7 +42,7 @@ export const saveChalan = createServerFn({ method: "POST" })
       _action: data.id ? "edit" : "create",
     });
     if (!allowed) throw new Error("চালান সংরক্ষণের অনুমতি নেই");
-    const { id, suit, ...input } = data;
+    const { id, suit, number, ...input } = data;
     const payload = {
       ...input,
       extra: suit,
@@ -51,7 +51,7 @@ export const saveChalan = createServerFn({ method: "POST" })
     const result = id
       ? await context.supabase
           .from("chalans")
-          .update(payload)
+          .update(number === undefined ? payload : { ...payload, number })
           .eq("id", id)
           .eq("deleted", false)
           .select("*")

@@ -66,3 +66,23 @@ describe("চালানের হিসাব", () => {
       commission_rate: 4,
     })).toMatchObject({ suit: 0, expenses: 430, net: 7570 }));
 });
+
+describe("editable chalan number", () => {
+  const base = {
+    date: "2026-12-13",
+    supplier_name: "S",
+    address: "",
+    phone: "",
+    items: [{ buyer: "", fish: "তে", kg: 40, fraction: 0, rate: 100 }],
+    commission_rate: 4,
+  };
+  it("accepts a whole number from 1 to 10,000 or empty (null)", () => {
+    expect(chalanSchema.safeParse({ ...base, number: 57 }).success).toBe(true);
+    expect(chalanSchema.safeParse({ ...base, number: null }).success).toBe(true);
+    expect(chalanSchema.safeParse(base).success).toBe(true);
+  });
+  it("rejects zero, fractions and numbers above 10,000", () => {
+    for (const number of [0, 1.5, 10001])
+      expect(chalanSchema.safeParse({ ...base, number }).success).toBe(false);
+  });
+});

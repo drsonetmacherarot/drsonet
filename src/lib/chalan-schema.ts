@@ -12,6 +12,14 @@ export const itemSchema = z
   .refine((row) => row.kg + row.fraction > 0, "ওজন দিন");
 export const chalanSchema = z.object({
   id: z.uuid().optional(),
+  // Only sent when editing a saved chalan; null keeps it unprinted (number given at first print).
+  number: z
+    .number()
+    .int("চালান নং পূর্ণ সংখ্যা দিন")
+    .min(1, "চালান নং ১ থেকে ১০,০০০ দিন")
+    .max(10000, "চালান নং ১ থেকে ১০,০০০ দিন")
+    .nullable()
+    .optional(),
   date: z.iso.date(),
   supplier_name: z.string().trim().min(1, "বিক্রেতার নাম দিন").max(100),
   address: z.string().trim().max(300),
