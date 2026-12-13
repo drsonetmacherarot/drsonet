@@ -73,6 +73,44 @@ export function advanceDaily(
   return out;
 }
 
+/**
+ * N.D.P = (আড়ৎ + খাজনা + কুলি + সমিতি + উদ্বৃত্ত + A.P.P + সুট + পানি + R.P.P)
+ *       − (বেতন + A.P + বক্সিস + নাস্তা + ভ্যান/গ্রামীণ + লিংক + তেল + C/B + দান + অফের + Rent + E BILL + R.P),
+ * per day, as the owner defined it. Shown read-only.
+ */
+export const NDP_COLUMN = "ndp";
+export const NDP_INCOME = [
+  "commission",
+  "tax",
+  "labor",
+  "association",
+  "surplus",
+  "app",
+  "extra",
+  "water",
+  "rpp",
+] as const;
+export const NDP_EXPENSE = [
+  "salary",
+  "ap",
+  "boxys",
+  "breakfast",
+  "van",
+  "link",
+  "oil",
+  "cb",
+  "donation",
+  "offer",
+  "rent",
+  "ebill",
+  "rp",
+] as const;
+/** N.D.P for one day, given each column's value that day. */
+export function ndp(value: (column: string) => number) {
+  const sum = (cols: readonly string[]) => cols.reduce((s, c) => s + value(c), 0);
+  return Math.round((sum(NDP_INCOME) - sum(NDP_EXPENSE)) * 100) / 100;
+}
+
 /** আয় ব্যয় বেতন column ← ম্যানাজার বেতন section (day's total of all employees), shown read-only. */
 export const SALARY_FED_COLUMN = "salary";
 

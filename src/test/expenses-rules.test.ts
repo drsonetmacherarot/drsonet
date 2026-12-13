@@ -153,3 +153,66 @@ describe("উদ্বৃত্ত ও পানি ← পুরো দিন�
     expect(daily.has("2026-11-30")).toBe(false);
   });
 });
+
+describe("N.D.P", () => {
+  it("adds the income columns and subtracts the expense columns", async () => {
+    const { ndp, NDP_INCOME, NDP_EXPENSE, MANUAL_COLUMNS, CHALAN_COLUMNS } =
+      await import("@/lib/expenses");
+    const label = (k: string) =>
+      [...CHALAN_COLUMNS, ...MANUAL_COLUMNS].find(([key]) => key === k)?.[1];
+    expect(NDP_INCOME.map(label)).toEqual([
+      "আড়ৎ",
+      "খাজনা",
+      "কুলি",
+      "সমিতি",
+      "উদ্বৃত্ত",
+      "A.P.P",
+      "সুট",
+      "পানি",
+      "R.P.P",
+    ]);
+    expect(NDP_EXPENSE.map(label)).toEqual([
+      "বেতন",
+      "A.P",
+      "বক্সিস",
+      "নাস্তা",
+      "ভ্যান",
+      "লিংক",
+      "তেল",
+      "C/B",
+      "দান",
+      "অফের",
+      "Rent",
+      "E BILL",
+      "R.P",
+    ]);
+    const values: Record<string, number> = {
+      commission: 1000,
+      tax: 500,
+      labor: 200,
+      association: 500,
+      surplus: 100,
+      app: 200,
+      extra: 50,
+      water: 30,
+      rpp: 300,
+      salary: 800,
+      ap: 300,
+      boxys: 40,
+      breakfast: 60,
+      van: 20,
+      link: 10,
+      oil: 15,
+      cb: 5,
+      donation: 25,
+      offer: 35,
+      rent: 100,
+      ebill: 45,
+      rp: 200,
+      gross: 99999,
+      weight: 99999,
+    };
+    // আয় 2880 − ব্যয় 1655
+    expect(ndp((c) => values[c] ?? 0)).toBe(1225);
+  });
+});

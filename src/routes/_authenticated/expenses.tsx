@@ -21,6 +21,8 @@ import {
   remainder,
   monthDays,
   SALARY_FED_COLUMN,
+  NDP_COLUMN,
+  ndp,
 } from "@/lib/expenses";
 import { salaryDaily } from "@/lib/salary";
 
@@ -55,27 +57,30 @@ function Expenses() {
   const manual = new Map(data.manual.map((e) => [`${e.date}|${e.field}`, e.amount]));
   /** Value of a column on a day: chalan-summed, manager-summed, or typed. */
   const cell = (k: string, d: string): number =>
-    isRemainderColumn(k)
-      ? remainder(
-          daily.get(d)?.[REMAINDER_COLUMNS[k].chalan] ?? 0,
-          cell(REMAINDER_COLUMNS[k].paid, d),
-        )
-      : CHALAN_FED_COLUMNS.has(k) || CHALAN_COLUMNS.some(([c]) => c === k)
-        ? (daily.get(d)?.[k as "gross"] ?? 0)
-        : isAdvanceFedColumn(k)
-          ? (fromAdvance.get(d)?.[k] ?? 0)
-          : isDayFedColumn(k)
-            ? (fromDay.get(d)?.[k] ?? 0)
-            : k === SALARY_FED_COLUMN
-              ? (fromSalary.get(d) ?? 0)
-              : (manual.get(`${d}|${k}`) ?? 0);
+    k === NDP_COLUMN
+      ? ndp((c) => cell(c, d))
+      : isRemainderColumn(k)
+        ? remainder(
+            daily.get(d)?.[REMAINDER_COLUMNS[k].chalan] ?? 0,
+            cell(REMAINDER_COLUMNS[k].paid, d),
+          )
+        : CHALAN_FED_COLUMNS.has(k) || CHALAN_COLUMNS.some(([c]) => c === k)
+          ? (daily.get(d)?.[k as "gross"] ?? 0)
+          : isAdvanceFedColumn(k)
+            ? (fromAdvance.get(d)?.[k] ?? 0)
+            : isDayFedColumn(k)
+              ? (fromDay.get(d)?.[k] ?? 0)
+              : k === SALARY_FED_COLUMN
+                ? (fromSalary.get(d) ?? 0)
+                : (manual.get(`${d}|${k}`) ?? 0);
   const colTotal = (k: string) => Math.round(days.reduce((s, d) => s + cell(k, d), 0) * 100) / 100;
   const autoColumn = (k: string) =>
     CHALAN_FED_COLUMNS.has(k) ||
     isAdvanceFedColumn(k) ||
     isRemainderColumn(k) ||
     isDayFedColumn(k) ||
-    k === SALARY_FED_COLUMN;
+    k === SALARY_FED_COLUMN ||
+    k === NDP_COLUMN;
   const label = new Date(`${month}-01T00:00:00`).toLocaleDateString("bn-BD", {
     month: "long",
     year: "numeric",
@@ -127,15 +132,19 @@ function Expenses() {
                         key={k}
                         className="bg-secondary"
                         title={
-                          CHALAN_FED_COLUMNS.has(k)
-                            ? "প্রিন্ট করা চালানের সুট থেকে স্বয়ংক্রিয়"
-                            : isRemainderColumn(k)
-                              ? k === "app"
-                                ? "চালানের সমিতি − A.P (অবশিষ্ট)"
-                                : "চালানের খাজনা − R.P (অবশিষ্ট)"
-                              : isDayFedColumn(k)
-                                ? "ম্যানাজার পাতার পুরো দিনের হিসাব থেকে স্বয়ংক্রিয়"
-                                : "ম্যানাজার পাতার বিক্রেতাদের হিসাব থেকে স্বয়ংক্রিয়"
+                          k === NDP_COLUMN
+                            ? "আয় (আড়ৎ, খাজনা, কুলি, সমিতি, উদ্বৃত্ত, A.P.P, সুট, পানি, R.P.P) − ব্যয় (বেতন, A.P, বক্সিস, নাস্তা, ভ্যান, লিংক, তেল, C/B, দান, অফের, Rent, E BILL, R.P)"
+                            : k === SALARY_FED_COLUMN
+                              ? "ম্যানাজার পাতার বেতন অংশ থেকে স্বয়ংক্রিয়"
+                              : CHALAN_FED_COLUMNS.has(k)
+                                ? "প্রিন্ট করা চালানের সুট থেকে স্বয়ংক্রিয়"
+                                : isRemainderColumn(k)
+                                  ? k === "app"
+                                    ? "চালানের সমিতি − A.P (অবশিষ্ট)"
+                                    : "চালানের খাজনা − R.P (অবশিষ্ট)"
+                                  : isDayFedColumn(k)
+                                    ? "ম্যানাজার পাতার পুরো দিনের হিসাব থেকে স্বয়ংক্রিয়"
+                                    : "ম্যানাজার পাতার বিক্রেতাদের হিসাব থেকে স্বয়ংক্রিয়"
                         }
                       >
                         {bn(cell(k, d))}
