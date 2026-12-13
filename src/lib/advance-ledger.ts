@@ -16,8 +16,8 @@ const round = (n: number) => Math.round(n * 100) / 100;
 export function splitLedger(entries: LedgerEntry[], search = "") {
   const q = normalizeBuyerName(search);
   const shown = q ? entries.filter((e) => normalizeBuyerName(e.name).includes(q)) : entries;
-  const paid = shown.filter((e) => e.field === "advance_paid");
-  const collected = shown.filter((e) => e.field === "advance_collect");
+  const paid = shown.filter((e) => e.field.split(":")[0] === "advance_paid");
+  const collected = shown.filter((e) => e.field.split(":")[0] === "advance_collect");
   const sum = (list: LedgerEntry[]) => round(list.reduce((s, e) => s + e.amount, 0));
   const paidTotal = sum(paid);
   const collectedTotal = sum(collected);

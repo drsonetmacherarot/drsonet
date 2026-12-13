@@ -5,7 +5,9 @@ import {
   ADVANCE_MISC_FIELDS,
   buildSupplierRows,
   isAdvanceField,
+  isNamedAdvanceEntry,
   newBoxysField,
+  newEntryField,
   supplierSheetTotals,
 } from "@/lib/advance";
 
@@ -81,7 +83,35 @@ describe("বিক্রেতাদের হিসাব (advance supplier sh
 
   it("keeps the supplier name typed next to অগ্রিম আদায়", () => {
     const ali = rows.find((r) => r.supplier === "আলী")!;
-    expect(ali.parties["advance_collect"]).toBe("করিম");
-    expect(rahim.parties).toEqual({});
+    expect(ali.advances.advance_collect).toEqual([
+      { field: "advance_collect", amount: 300, party: "করিম" },
+    ]);
+    expect(rahim.advances.advance_collect).toEqual([]);
+  });
+
+  it("adds each ইনপুট line separately and sums them with the old single entry", () => {
+    const r = buildSupplierRows(
+      [],
+      [
+        { supplier: "রহিম", field: "advance_paid", amount: 10000, party: "king" },
+        { supplier: "রহিম", field: "advance_paid:00mj4abd00", amount: 500, party: "করিম" },
+        { supplier: "রহিম", field: "advance_paid:00mj4abc00", amount: 200, party: "জব্বার" },
+        { supplier: "রহিম", field: "advance_collect:00mj4abc00", amount: 50, party: null },
+      ],
+    )[0]!;
+    expect(r.advances.advance_paid.map((l) => l.party)).toEqual(["king", "জব্বার", "করিম"]);
+    expect(r.values["advance_paid"]).toBe(10700);
+    // No name typed: the row's own supplier.
+    expect(r.advances.advance_collect[0]!.party).toBe("রহিম");
+    expect(supplierSheetTotals([r]).fields["advance_paid"]).toBe(10700);
+  });
+
+  it("accepts only well-formed ইনপুট keys", () => {
+    expect(isAdvanceField(newEntryField("advance_paid"))).toBe(true);
+    expect(isAdvanceField(newEntryField("advance_collect"))).toBe(true);
+    expect(isAdvanceField("advance_paid:")).toBe(false);
+    expect(isAdvanceField("advance_paid:X!")).toBe(false);
+    expect(isAdvanceField(newEntryField("cash_today"))).toBe(false);
+    expect(isNamedAdvanceEntry("advance_paid")).toBe(false);
   });
 });

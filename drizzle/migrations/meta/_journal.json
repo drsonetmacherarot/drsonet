@@ -225,6 +225,13 @@
       "when": 1797240000000,
       "tag": "0031_advance_ledger",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797250000000,
+      "tag": "0032_advance_entries_repeatable",
+      "breakpoints": true
     }
   ]
 }

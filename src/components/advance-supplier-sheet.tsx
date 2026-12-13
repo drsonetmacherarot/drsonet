@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type KeyboardEvent } from "react";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -8,6 +8,8 @@ import {
   ADVANCE_PAID_FIELD,
   buildSupplierRows,
   newBoxysField,
+  newEntryField,
+  type NamedAdvanceBase,
   parseAdvanceAmount,
   supplierSheetTotals,
 } from "@/lib/advance";
@@ -19,41 +21,98 @@ type Props = {
   /** Supplier names with the advance each still owes (given − collected). */
   names?: Array<{ name: string; balance: number }>;
   onSave: (supplier: string, field: string, amount: number) => Promise<unknown>;
-  onSaveName?: (supplier: string, field: string, party: string) => Promise<unknown>;
+  /** Adds one অগ্রিম প্রদান / আদায় line ("advance_paid:<id>" etc.) with the supplier's name. */
+  onAddEntry?: (supplier: string, field: string, amount: number, party: string) => Promise<unknown>;
 };
 
 const PAID_NAMES_LIST = "advance-paid-names";
 const COLLECT_NAMES_LIST = "advance-collect-names";
 
-/** Name box with suggestions; saves on blur when the name changed. */
-function NameInput({
+/**
+ * অগ্রিম প্রদান / অগ্রিম আদায় cell: type amount and supplier name, press ইনপুট. The line goes to
+ * the অগ্রিম খাতা and the boxes clear for the next one. Lines already added are listed below.
+ */
+function AdvanceEntryCell({
+  supplier,
   label,
-  value,
   list,
-  onCommit,
+  lines,
+  onAdd,
 }: {
+  supplier: string;
   label: string;
-  value: string;
   list: string;
-  onCommit: (name: string) => void;
+  lines: Array<{ field: string; amount: number; party: string }>;
+  onAdd: (amount: number, party: string) => Promise<unknown>;
 }) {
+  const [amount, setAmount] = useState("");
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    if (busy) return;
+    const value = parseAdvanceAmount(amount);
+    const party = name.trim().replace(/\s+/g, " ");
+    if (value === null || value <= 0) return void toast.error("সঠিক টাকার পরিমাণ লিখুন");
+    if (!party) return void toast.error("সাপ্লাইয়ারের নাম লিখুন");
+    setBusy(true);
+    try {
+      await onAdd(value, party);
+      setAmount("");
+      setName("");
+      toast.success(`${label}: ${party} ৳${bn(value)} অগ্রিম খাতায় যোগ হয়েছে`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "সংরক্ষণ হয়নি");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "Enter") void submit();
+  };
   return (
-    <input
-      key={value}
-      aria-label={label}
-      list={list}
-      autoComplete="off"
-      className="simple-input w-32 px-1 py-1"
-      placeholder="সাপ্লাইয়ারের নাম"
-      defaultValue={value}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") e.currentTarget.blur();
-      }}
-      onBlur={(e) => {
-        const name = e.target.value.trim().replace(/\s+/g, " ");
-        if (name !== value) onCommit(name);
-      }}
-    />
+    <div className="flex flex-col gap-1">
+      <input
+        aria-label={`${supplier} ${label}`}
+        inputMode="decimal"
+        className="simple-input w-32 px-1 py-1 text-right"
+        placeholder="টাকা"
+        value={amount}
+        onChange={(e) => setAmount(e.target.value)}
+        onKeyDown={onKeyDown}
+      />
+      <input
+        aria-label={`${supplier} ${label} সাপ্লাইয়ারের নাম`}
+        list={list}
+        autoComplete="off"
+        className="simple-input w-32 px-1 py-1"
+        placeholder="সাপ্লাইয়ারের নাম"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={onKeyDown}
+      />
+      <button
+        type="button"
+        disabled={busy}
+        className="rounded-md bg-primary px-2 py-1 text-xs font-semibold text-primary-foreground disabled:opacity-60"
+        aria-label={`${supplier} ${label} ইনপুট`}
+        onClick={() => void submit()}
+      >
+        {busy ? "সংরক্ষণ হচ্ছে…" : "ইনপুট"}
+      </button>
+      {lines.length > 0 && (
+        <ul
+          className="mt-1 space-y-0.5 text-xs text-muted-foreground"
+          aria-label={`${supplier} ${label} তালিকা`}
+        >
+          {lines.map((l) => (
+            <li key={l.field} className="flex justify-between gap-2">
+              <span className="truncate">{l.party}</span>
+              <span className="whitespace-nowrap">৳{bn(l.amount)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -95,7 +154,7 @@ export function AdvanceSupplierSheet({
   entries,
   names = [],
   onSave,
-  onSaveName = () => Promise.resolve(),
+  onAddEntry = () => Promise.resolve(),
 }: Props) {
   const rows = buildSupplierRows(chalans, entries);
   const totals = supplierSheetTotals(rows);
@@ -107,10 +166,6 @@ export function AdvanceSupplierSheet({
     );
   const dropPending = (supplier: string, field: string) =>
     setPending((p) => ({ ...p, [supplier]: (p[supplier] ?? []).filter((f) => f !== field) }));
-  const saveName = (supplier: string, field: string, party: string) =>
-    onSaveName(supplier, field, party).catch((e: unknown) =>
-      toast.error(e instanceof Error ? e.message : "নাম সংরক্ষণ হয়নি"),
-    );
   const otherMisc = ADVANCE_MISC_FIELDS.filter(([k]) => k !== "boxys");
   // অগ্রিম আদায় suggests only suppliers who still owe an advance.
   const owing = names.filter((n) => n.balance > 0);
@@ -125,7 +180,8 @@ export function AdvanceSupplierSheet({
       </h2>
       <p className="mt-1 text-sm text-muted-foreground">
         এই তারিখের চালানের প্রতিটি বিক্রেতার জন্য একটি সারি; ঘরগুলো লিখে ঘরের বাইরে ক্লিক করলে
-        সংরক্ষণ হবে। অগ্রিম প্রদান ও অগ্রিম আদায়ে টাকার সাথে সাপ্লাইয়ারের নাম লিখুন।
+        সংরক্ষণ হবে। অগ্রিম প্রদান ও অগ্রিম আদায়ে টাকা ও সাপ্লাইয়ারের নাম লিখে "ইনপুট" চাপুন —
+        অগ্রিম খাতায় যোগ হবে এবং ঘর ফাঁকা হয়ে নতুন লেনদেন লেখা যাবে।
       </p>
       {rows.length === 0 ? (
         <p className="mt-4">এই তারিখে কোনো চালান নেই।</p>
@@ -166,21 +222,17 @@ export function AdvanceSupplierSheet({
                     />
                   </td>
                 );
-                const named = (field: string, label: string, list: string) => (
+                const named = (field: NamedAdvanceBase, label: string, list: string) => (
                   <td key={field} className="p-1 align-top">
-                    <div className="flex flex-col gap-1">
-                      <AmountInput
-                        label={`${r.supplier} ${label}`}
-                        value={r.values[field] ?? 0}
-                        onCommit={(amount) => void save(r.supplier, field, amount)}
-                      />
-                      <NameInput
-                        label={`${r.supplier} ${label} সাপ্লাইয়ারের নাম`}
-                        value={r.parties[field] ?? ""}
-                        list={list}
-                        onCommit={(name) => void saveName(r.supplier, field, name)}
-                      />
-                    </div>
+                    <AdvanceEntryCell
+                      supplier={r.supplier}
+                      label={label}
+                      list={list}
+                      lines={r.advances[field]}
+                      onAdd={(amount, party) =>
+                        onAddEntry(r.supplier, newEntryField(field), amount, party)
+                      }
+                    />
                   </td>
                 );
                 return (

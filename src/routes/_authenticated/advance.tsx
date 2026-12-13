@@ -75,8 +75,8 @@ function Advance() {
         onSave={(supplier, field, amount) =>
           entryMut.mutateAsync({ data: { date, supplier, field, amount } })
         }
-        onSaveName={(supplier, field, party) =>
-          entryMut.mutateAsync({ data: { date, supplier, field, party } })
+        onAddEntry={(supplier, field, amount, party) =>
+          entryMut.mutateAsync({ data: { date, supplier, field, amount, party } })
         }
       />
       <AdvanceDayClosing

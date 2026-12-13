@@ -1,7 +1,13 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { ADVANCE_DAY_FIELDS, cleanName, isAdvanceField, isNamedAdvanceField } from "@/lib/advance";
+import {
+  ADVANCE_DAY_FIELDS,
+  cleanName,
+  isAdvanceField,
+  isNamedAdvanceEntry,
+  isNamedAdvanceField,
+} from "@/lib/advance";
 import type { AdvanceDayField } from "@/lib/advance";
 import { managerCashAdditionSchema } from "./chalan-cash";
 
@@ -72,6 +78,10 @@ export const saveAdvance = createServerFn({ method: "POST" })
       .refine(
         (d) => d.party === undefined || isNamedAdvanceField(d.field),
         "এই ঘরে নাম রাখা যায় না",
+      )
+      .refine(
+        (d) => !isNamedAdvanceEntry(d.field) || (Boolean(d.party) && (d.amount ?? 0) > 0),
+        "টাকা ও সাপ্লাইয়ারের নাম দুটোই লিখুন",
       ),
   )
   .handler(async ({ context, data }) => {

@@ -11,11 +11,26 @@ export const ADVANCE_MISC_FIELDS = [
   ["cashback", "ক্যাশব্যাক"],
   ["grameen", "গ্রামীণ"],
 ] as const;
-/** অগ্রিম আদায় sits next to অগ্রিম প্রদান; both carry the name of the supplier it is for. */
+/**
+ * অগ্রিম আদায় sits next to অগ্রিম প্রদান. Both are added one at a time with the ইনপুট button, each as
+ * its own entry "advance_paid:<id>" / "advance_collect:<id>" carrying the supplier's name (party).
+ * The older single "advance_paid" / "advance_collect" entries stay valid.
+ */
 export const ADVANCE_COLLECT_FIELD = ["advance_collect", "অগ্রিম আদায়"] as const;
 export const ADVANCE_NAMED_FIELDS = [ADVANCE_PAID_FIELD, ADVANCE_COLLECT_FIELD] as const;
-export const isNamedAdvanceField = (field: string) =>
-  field === ADVANCE_PAID_FIELD[0] || field === ADVANCE_COLLECT_FIELD[0];
+export type NamedAdvanceBase = (typeof ADVANCE_NAMED_FIELDS)[number][0];
+const NAMED_ENTRY_PATTERN = /^(advance_paid|advance_collect):[a-z0-9]{6,16}$/;
+/** An entry added with the ইনপুট button (name required). */
+export const isNamedAdvanceEntry = (field: string) => NAMED_ENTRY_PATTERN.test(field);
+/** "advance_paid" for both the old single field and its ইনপুট entries; null for other fields. */
+export const namedAdvanceBase = (field: string): NamedAdvanceBase | null => {
+  const base = field.split(":")[0];
+  return (base === ADVANCE_PAID_FIELD[0] || base === ADVANCE_COLLECT_FIELD[0]) &&
+    (field === base || isNamedAdvanceEntry(field))
+    ? base
+    : null;
+};
+export const isNamedAdvanceField = (field: string) => namedAdvanceBase(field) !== null;
 export const ADVANCE_AFTER_FIELDS = [
   ["cash_today", "আজকের নগদ"],
   ["op", "O/P"],
@@ -29,12 +44,15 @@ const SINGLE_FIELDS: ReadonlySet<string> = new Set([
 ]);
 const BOXYS_PATTERN = /^boxys:[a-z0-9]{6,16}$/;
 export const isBoxysField = (field: string) => BOXYS_PATTERN.test(field);
-export const isAdvanceField = (field: string) => SINGLE_FIELDS.has(field) || isBoxysField(field);
-/** Sortable key for a new বক্সিস entry (time first, so entries keep the order they were added). */
-export const newBoxysField = (now = Date.now(), rand = Math.random()) =>
-  `boxys:${now.toString(36).padStart(9, "0")}${Math.floor(rand * 1296)
+export const isAdvanceField = (field: string) =>
+  SINGLE_FIELDS.has(field) || isBoxysField(field) || isNamedAdvanceEntry(field);
+/** Sortable key for a new repeatable entry (time first, so entries keep the order they were added). */
+export const newEntryField = (prefix: string, now = Date.now(), rand = Math.random()) =>
+  `${prefix}:${now.toString(36).padStart(9, "0")}${Math.floor(rand * 1296)
     .toString(36)
     .padStart(2, "0")}`;
+export const newBoxysField = (now = Date.now(), rand = Math.random()) =>
+  newEntryField("boxys", now, rand);
 
 type SheetChalan = { supplier_name: string; gross: number | string; net: number | string };
 type SheetEntry = { supplier: string; field: string; amount: number; party?: string | null };
@@ -43,8 +61,8 @@ export type SupplierRow = {
   gross: number;
   net: number;
   values: Record<string, number>;
-  /** Name typed next to অগ্রিম প্রদান / অগ্রিম আদায়. */
-  parties: Record<string, string>;
+  /** অগ্রিম প্রদান / অগ্রিম আদায় lines added that day, in the order they were added. */
+  advances: Record<NamedAdvanceBase, Array<{ field: string; amount: number; party: string }>>;
   boxys: Array<{ field: string; amount: number }>;
   miscTotal: number;
 };
@@ -61,7 +79,7 @@ export function buildSupplierRows(chalans: SheetChalan[], entries: SheetEntry[])
         gross: 0,
         net: 0,
         values: {},
-        parties: {},
+        advances: { advance_paid: [], advance_collect: [] },
         boxys: [],
         miscTotal: 0,
       };
@@ -77,15 +95,19 @@ export function buildSupplierRows(chalans: SheetChalan[], entries: SheetEntry[])
   for (const e of entries) {
     if (!isAdvanceField(e.field)) continue;
     const r = row(e.supplier);
+    const base = namedAdvanceBase(e.field);
     if (isBoxysField(e.field)) {
       if (e.amount > 0) r.boxys.push({ field: e.field, amount: e.amount });
-    } else {
-      r.values[e.field] = (r.values[e.field] ?? 0) + e.amount;
-      if (e.party) r.parties[e.field] = e.party;
-    }
+    } else if (base) {
+      r.values[base] = (r.values[base] ?? 0) + e.amount;
+      if (e.amount > 0)
+        r.advances[base].push({ field: e.field, amount: e.amount, party: e.party || r.supplier });
+    } else r.values[e.field] = (r.values[e.field] ?? 0) + e.amount;
   }
   for (const r of rows.values()) {
     r.boxys.sort((a, b) => a.field.localeCompare(b.field));
+    for (const list of Object.values(r.advances))
+      list.sort((a, b) => a.field.localeCompare(b.field));
     r.miscTotal = round(
       r.boxys.reduce((s, b) => s + b.amount, 0) +
         ADVANCE_MISC_FIELDS.reduce((s, [k]) => s + (k === "boxys" ? 0 : (r.values[k] ?? 0)), 0),
