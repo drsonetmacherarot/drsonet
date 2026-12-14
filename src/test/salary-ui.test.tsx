@@ -9,7 +9,7 @@ const data = {
 };
 
 describe("বেতন table", () => {
-  it("shows তারিখ, অ্যাটেনডেন্স, 22 employees and মোট, and saves edits", () => {
+  it("shows employees down and dates across, and saves edits", () => {
     const onName = vi.fn().mockResolvedValue({});
     const onAmount = vi.fn().mockResolvedValue({});
     const onAttendance = vi.fn().mockResolvedValue({});
@@ -22,13 +22,17 @@ describe("বেতন table", () => {
         onAttendance={onAttendance}
       />,
     );
+    // Dates run across (February 2026: 28 days), employees down the side.
     const head = container.querySelectorAll("thead th");
-    expect(head).toHaveLength(25);
-    expect(head[0]!.textContent).toBe("তারিখ");
-    expect(head[1]!.textContent).toBe("অ্যাটেনডেন্স");
-    expect(head[24]!.textContent).toBe("মোট");
-    // February 2026: 28 days + মোট row.
-    expect(container.querySelectorAll("tbody tr")).toHaveLength(29);
+    expect(head).toHaveLength(30);
+    expect(head[0]!.textContent).toBe("কর্মচারী / তারিখ");
+    expect(head[29]!.textContent).toBe("মোট");
+    // উপস্থিত সংখ্যা, নোট, 22 employees and দিনের মোট.
+    const rows = container.querySelectorAll("tbody tr");
+    expect(rows).toHaveLength(25);
+    expect(rows[0]!.textContent).toContain("উপস্থিত সংখ্যা");
+    expect(rows[24]!.textContent).toContain("দিনের মোট");
+    expect(rows[24]!.lastElementChild!.textContent).toBe("৫০০");
 
     const name = screen.getByLabelText("কর্মচারী 1 এর নাম");
     expect(name).toHaveValue("করিম");

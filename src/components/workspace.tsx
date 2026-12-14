@@ -19,12 +19,13 @@ import {
   HandCoins,
   NotebookText,
 } from "lucide-react";
-import { type ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { ThemeButton } from "./auth-screen";
 import { getAccess } from "@/lib/accounts.functions";
 import { supabase } from "@/integrations/supabase/client";
 import type { AppModule } from "@/lib/module-access";
+import { installAutoStack } from "@/lib/auto-stack";
 // Logo served from the public folder.
 const logo = "/logo.jpg";
 export function useAccess() {
@@ -44,6 +45,8 @@ export function Workspace({
   module?: AppModule;
 }) {
   const { data, error, isLoading } = useAccess();
+  // Wide tables turn into one card per row instead of scrolling sideways.
+  useEffect(() => installAutoStack(), []);
   const allowed = (module: string) =>
     !!data?.isAdmin || !!data?.permissions.some((p) => p.module === module && p.can_view);
   const navigate = useNavigate();

@@ -146,7 +146,7 @@ function DagPage() {
         </label>
       </div>
       <div className="mt-4 max-h-[70vh] overflow-auto rounded-lg border border-border">
-        <table className="w-full min-w-[1250px] border-collapse text-sm">
+        <table className="w-full min-w-[1250px] border-collapse text-sm" data-stack>
           <thead className="sticky top-0 z-20 bg-muted">
             <tr>
               <th className="sticky left-0 z-30 bg-muted p-3 text-left">নাম</th>

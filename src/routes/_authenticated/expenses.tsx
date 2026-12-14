@@ -24,6 +24,23 @@ import {
 const expensesOptions = (month: string) =>
   queryOptions({ queryKey: ["expenses", month], queryFn: () => getExpenses({ data: { month } }) });
 
+/** Tooltip for a read-only (automatic) আয় ব্যয় row. */
+function autoTitle(k: string) {
+  return k === NDP_COLUMN
+    ? "আয় (আড়ৎ, খাজনা, কুলি, সমিতি, উদ্বৃত্ত, A.P.P, সুট, পানি, R.P.P) − ব্যয় (বেতন, A.P, বক্সিস, নাস্তা, ভ্যান, লিংক, তেল, C/B, দান, অফের, Rent, E BILL, R.P)"
+    : k === SALARY_FED_COLUMN
+      ? "ম্যানাজার পাতার বেতন অংশ থেকে স্বয়ংক্রিয়"
+      : CHALAN_FED_COLUMNS.has(k)
+        ? "প্রিন্ট করা চালানের সুট থেকে স্বয়ংক্রিয়"
+        : isRemainderColumn(k)
+          ? k === "app"
+            ? "চালানের সমিতি − A.P (অবশিষ্ট)"
+            : "চালানের খাজনা − R.P (অবশিষ্ট)"
+          : isDayFedColumn(k)
+            ? "ম্যানাজার পাতার পুরো দিনের হিসাব থেকে স্বয়ংক্রিয়"
+            : "ম্যানাজার পাতার বিক্রেতাদের হিসাব থেকে স্বয়ংক্রিয়";
+}
+
 export const Route = createFileRoute("/_authenticated/expenses")({
   loader: ({ context }) =>
     context.queryClient.ensureQueryData(expensesOptions(dhakaDate().slice(0, 7))),
@@ -72,62 +89,51 @@ function Expenses() {
           onChange={(e) => e.target.value && setMonth(e.target.value)}
         />
       </div>
-      <div className="invoice-table-scroll mt-4">
-        <table className="data-table min-w-[2600px] text-sm">
+      <p className="mt-4 text-sm text-muted-foreground">
+        বামে খরচ/আয়ের নাম, উপরে মাসের তারিখ — তারিখ দেখতে ডান-বামে সরান।
+      </p>
+      <div className="invoice-table-scroll mt-2">
+        <table className="data-table text-sm" data-no-stack>
           <thead>
             <tr>
-              <th>ক্রম</th>
-              <th>তারিখ</th>
-              {CHALAN_COLUMNS.map(([k, l]) => (
-                <th key={k} className="bg-secondary">
-                  {l}
+              <th className="sticky left-0 z-10 bg-card">বিবরণ</th>
+              {days.map((d) => (
+                <th
+                  key={d}
+                  className="whitespace-nowrap text-center"
+                  title={new Date(`${d}T00:00:00`).toLocaleDateString("bn-BD")}
+                >
+                  {bn(Number(d.slice(8)))}
                 </th>
               ))}
-              {MANUAL_COLUMNS.map(([k, l]) => (
-                <th key={k} className={autoColumn(k) ? "bg-secondary" : undefined}>
-                  {l}
-                </th>
-              ))}
+              <th className="bg-secondary">মোট</th>
             </tr>
           </thead>
           <tbody>
-            {days.map((d, i) => (
-              <tr key={d}>
-                <td>{bn(i + 1)}</td>
-                <td className="whitespace-nowrap">
-                  {new Date(`${d}T00:00:00`).toLocaleDateString("bn-BD")}
-                </td>
-                {CHALAN_COLUMNS.map(([k]) => (
-                  <td key={k}>{bn(daily.get(d)?.[k] ?? 0)}</td>
+            {CHALAN_COLUMNS.map(([k, l]) => (
+              <tr key={k}>
+                <td className="sticky left-0 z-10 whitespace-nowrap bg-card font-medium">{l}</td>
+                {days.map((d) => (
+                  <td key={d} className="bg-secondary text-right">
+                    {bn(daily.get(d)?.[k] ?? 0)}
+                  </td>
                 ))}
-                {MANUAL_COLUMNS.map(([k, l]) => {
+                <td className="bg-secondary text-right font-bold">{bn(colTotal(k))}</td>
+              </tr>
+            ))}
+            {MANUAL_COLUMNS.map(([k, l]) => (
+              <tr key={k}>
+                <td className="sticky left-0 z-10 whitespace-nowrap bg-card font-medium">{l}</td>
+                {days.map((d) => {
                   if (autoColumn(k))
                     return (
-                      <td
-                        key={k}
-                        className="bg-secondary"
-                        title={
-                          k === NDP_COLUMN
-                            ? "আয় (আড়ৎ, খাজনা, কুলি, সমিতি, উদ্বৃত্ত, A.P.P, সুট, পানি, R.P.P) − ব্যয় (বেতন, A.P, বক্সিস, নাস্তা, ভ্যান, লিংক, তেল, C/B, দান, অফের, Rent, E BILL, R.P)"
-                            : k === SALARY_FED_COLUMN
-                              ? "ম্যানাজার পাতার বেতন অংশ থেকে স্বয়ংক্রিয়"
-                              : CHALAN_FED_COLUMNS.has(k)
-                                ? "প্রিন্ট করা চালানের সুট থেকে স্বয়ংক্রিয়"
-                                : isRemainderColumn(k)
-                                  ? k === "app"
-                                    ? "চালানের সমিতি − A.P (অবশিষ্ট)"
-                                    : "চালানের খাজনা − R.P (অবশিষ্ট)"
-                                  : isDayFedColumn(k)
-                                    ? "ম্যানাজার পাতার পুরো দিনের হিসাব থেকে স্বয়ংক্রিয়"
-                                    : "ম্যানাজার পাতার বিক্রেতাদের হিসাব থেকে স্বয়ংক্রিয়"
-                        }
-                      >
+                      <td key={d} className="bg-secondary text-right" title={autoTitle(k)}>
                         {bn(cell(k, d))}
                       </td>
                     );
                   const v = manual.get(`${d}|${k}`) ?? 0;
                   return (
-                    <td key={k} className="p-1">
+                    <td key={d} className="p-1">
                       <input
                         key={`${d}${k}${v}`}
                         aria-label={`${l} ${d}`}
@@ -147,17 +153,9 @@ function Expenses() {
                     </td>
                   );
                 })}
+                <td className="bg-secondary text-right font-bold">{bn(colTotal(k))}</td>
               </tr>
             ))}
-            <tr className="font-bold">
-              <td colSpan={2}>মোট</td>
-              {CHALAN_COLUMNS.map(([k]) => (
-                <td key={k}>{bn(colTotal(k))}</td>
-              ))}
-              {MANUAL_COLUMNS.map(([k]) => (
-                <td key={k}>{bn(colTotal(k))}</td>
-              ))}
-            </tr>
           </tbody>
         </table>
       </div>

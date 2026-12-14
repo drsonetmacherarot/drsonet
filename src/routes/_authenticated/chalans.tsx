@@ -41,8 +41,8 @@ function Chalans() {
           </Button>
         )}
       </div>
-      <div className="mt-5 grid gap-3 sm:grid-cols-3">
-        <label className="relative">
+      <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <label className="relative col-span-2 sm:col-span-1">
           <Search className="pointer-events-none absolute right-3 top-3 size-5 text-muted-foreground" />
           <input
             className="simple-input" style={{ paddingRight: 40 }}

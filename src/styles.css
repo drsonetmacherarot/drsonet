@@ -816,3 +816,89 @@ svg {
     font-size: 10px;
   }
 }
+
+/* Tables too wide for the screen become one card per row (src/lib/auto-stack.ts). */
+@media screen {
+  .stack-box {
+    max-height: none !important;
+    overflow: visible !important;
+    border: 0 !important;
+  }
+  table.stacked {
+    display: block;
+    width: 100%;
+    min-width: 0 !important;
+    table-layout: auto;
+  }
+  table.stacked thead {
+    display: none;
+  }
+  table.stacked tbody,
+  table.stacked tfoot {
+    display: block;
+    position: static !important;
+    background: transparent !important;
+  }
+  table.stacked tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 8px 16px;
+    margin-bottom: 10px;
+    padding: 12px 14px;
+    border: 1px solid var(--border) !important;
+    border-radius: 10px;
+    background: var(--card);
+  }
+  table.stacked tfoot tr {
+    background: var(--muted);
+  }
+  table.stacked td {
+    display: block;
+    position: static !important;
+    min-width: 0;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    text-align: left !important;
+  }
+  table.stacked td .text-right {
+    text-align: left !important;
+  }
+  table.stacked td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--muted-foreground);
+  }
+  table.stacked td[data-label=""]::before {
+    display: none;
+  }
+  table.stacked td[data-blank] {
+    display: none;
+  }
+  table.stacked td:first-child {
+    grid-column: 1 / -1;
+    font-weight: 700;
+  }
+  table.stacked td:first-child::before {
+    display: none;
+  }
+}
+/* আয় ব্যয় and বেতন grids: dates run across, so give each date box a fixed width. */
+table[data-no-stack] .simple-input {
+  width: 88px;
+}
+table[data-no-stack] td:first-child .simple-input {
+  width: 150px;
+}
+table[data-no-stack] th,
+table[data-no-stack] td {
+  padding: 8px 10px;
+}
+@media screen {
+  table.stacked td .ml-auto {
+    margin-left: 0 !important;
+  }
+}

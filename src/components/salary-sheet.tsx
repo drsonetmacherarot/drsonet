@@ -62,7 +62,7 @@ export type SalaryHandlers = {
   ) => Promise<unknown>;
 };
 
-/** The বেতন table: তারিখ, অ্যাটেনডেন্স, 22 employees, মোট — one row per day of the month. */
+/** The বেতন table: attendance and 22 employees down the side, the month's dates across. */
 export function SalaryTable({
   month,
   data,
@@ -77,62 +77,77 @@ export function SalaryTable({
 
   return (
     <div className="invoice-table-scroll mt-4">
-      <table className="data-table min-w-[2600px] text-sm">
+      <table className="data-table text-sm" data-no-stack>
         <thead>
           <tr>
-            <th className="sticky left-0 z-10 bg-card">তারিখ</th>
-            <th>অ্যাটেনডেন্স</th>
-            {salarySlots.map((slot) => (
-              <th key={slot} className="p-1">
-                <CellInput
-                  label={`কর্মচারী ${slot} এর নাম`}
-                  value={names.get(slot) ?? ""}
-                  placeholder={`কর্মচারী ${bn(slot)}`}
-                  className="w-24 font-semibold"
-                  onCommit={(name) => void onName(slot, name).catch(fail)}
-                />
+            <th className="sticky left-0 z-10 bg-card">কর্মচারী / তারিখ</th>
+            {sheet.days.map((d) => (
+              <th key={d.date} className="whitespace-nowrap text-center">
+                {dayLabel(d.date)}
               </th>
             ))}
             <th className="bg-secondary">মোট</th>
           </tr>
         </thead>
         <tbody>
-          {sheet.days.map((d) => (
-            <tr key={d.date}>
-              <td className="sticky left-0 z-10 whitespace-nowrap bg-card font-medium">
-                {dayLabel(d.date)}
+          <tr>
+            <td className="sticky left-0 z-10 whitespace-nowrap bg-card font-medium">
+              উপস্থিত সংখ্যা
+            </td>
+            {sheet.days.map((d) => (
+              <td key={d.date} className="p-1">
+                <CellInput
+                  numeric
+                  label={`${d.date} উপস্থিত সংখ্যা`}
+                  value={d.present === null ? "" : String(d.present)}
+                  placeholder="সংখ্যা"
+                  className="w-20"
+                  onCommit={(v) => {
+                    const present = parseAttendance(v);
+                    if (present === undefined) return void toast.error("সঠিক সংখ্যা দিন");
+                    void onAttendance(d.date, { present }).catch(fail);
+                  }}
+                />
               </td>
-              <td className="p-1">
-                <div className="flex gap-1">
-                  <CellInput
-                    numeric
-                    label={`${d.date} উপস্থিত সংখ্যা`}
-                    value={d.present === null ? "" : String(d.present)}
-                    placeholder="সংখ্যা"
-                    className="w-16"
-                    onCommit={(v) => {
-                      const present = parseAttendance(v);
-                      if (present === undefined) return void toast.error("সঠিক সংখ্যা দিন");
-                      void onAttendance(d.date, { present }).catch(fail);
-                    }}
-                  />
-                  <CellInput
-                    label={`${d.date} অ্যাটেনডেন্স নোট`}
-                    value={d.note}
-                    placeholder="নোট"
-                    className="w-36"
-                    onCommit={(note) => void onAttendance(d.date, { note }).catch(fail)}
-                  />
-                </div>
+            ))}
+            <td className="bg-secondary" />
+          </tr>
+          <tr>
+            <td className="sticky left-0 z-10 whitespace-nowrap bg-card font-medium">
+              অ্যাটেনডেন্স নোট
+            </td>
+            {sheet.days.map((d) => (
+              <td key={d.date} className="p-1">
+                <CellInput
+                  label={`${d.date} অ্যাটেনডেন্স নোট`}
+                  value={d.note}
+                  placeholder="নোট"
+                  className="w-24"
+                  onCommit={(note) => void onAttendance(d.date, { note }).catch(fail)}
+                />
               </td>
-              {salarySlots.map((slot) => (
-                <td key={slot} className="p-1">
+            ))}
+            <td className="bg-secondary" />
+          </tr>
+          {salarySlots.map((slot) => (
+            <tr key={slot}>
+              <td className="sticky left-0 z-10 bg-card p-1">
+                <CellInput
+                  label={`কর্মচারী ${slot} এর নাম`}
+                  value={names.get(slot) ?? ""}
+                  placeholder={`কর্মচারী ${bn(slot)}`}
+                  className="w-32 font-semibold"
+                  onCommit={(name) => void onName(slot, name).catch(fail)}
+                />
+              </td>
+              {sheet.days.map((d) => (
+                <td key={d.date} className="p-1">
                   <CellInput
                     numeric
                     label={`${d.date} ${staffName(slot)} বেতন`}
                     value={d.amounts[slot] ? String(d.amounts[slot]) : ""}
                     placeholder="০"
-                    className="w-24"
+                    className="w-20"
                     onCommit={(v) => {
                       const amount = parseAdvanceAmount(v);
                       if (amount === null) return void toast.error("সঠিক অঙ্ক দিন");
@@ -141,16 +156,19 @@ export function SalaryTable({
                   />
                 </td>
               ))}
-              <td className="bg-secondary font-semibold">{bn(d.total)}</td>
+              <td className="bg-secondary text-right font-semibold">
+                {bn(sheet.slotTotals[slot] ?? 0)}
+              </td>
             </tr>
           ))}
           <tr className="font-bold">
-            <td className="sticky left-0 z-10 bg-card">মোট</td>
-            <td />
-            {salarySlots.map((slot) => (
-              <td key={slot}>{bn(sheet.slotTotals[slot] ?? 0)}</td>
+            <td className="sticky left-0 z-10 bg-card">দিনের মোট</td>
+            {sheet.days.map((d) => (
+              <td key={d.date} className="bg-secondary text-right">
+                {bn(d.total)}
+              </td>
             ))}
-            <td className="bg-secondary">{bn(sheet.total)}</td>
+            <td className="bg-secondary text-right">{bn(sheet.total)}</td>
           </tr>
         </tbody>
       </table>
@@ -187,8 +205,9 @@ export function SalarySheet({ month }: { month: string }) {
         বেতন — {title}
       </h2>
       <p className="mt-1 text-sm text-muted-foreground">
-        ওপরের সারিতে কর্মচারীর নাম লিখুন (সব মাসে একই থাকবে)। প্রতিদিনের বেতন ও অ্যাটেনডেন্স লিখে
-        ঘরের বাইরে ক্লিক করলে সংরক্ষণ হবে; দিনের মোট আয় ব্যয় পেজের বেতন কলামে যাবে।
+        বাম কলামে কর্মচারীর নাম লিখুন (সব মাসে একই থাকবে), উপরে মাসের তারিখ — তারিখ দেখতে ডান-বামে
+        সরান। প্রতিদিনের বেতন ও অ্যাটেনডেন্স লিখে ঘরের বাইরে ক্লিক করলে সংরক্ষণ হবে; দিনের মোট আয়
+        ব্যয় পেজের বেতন কলামে যাবে।
       </p>
       {error ? (
         <p className="mt-4 text-destructive">{error.message}</p>
