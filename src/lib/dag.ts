@@ -86,3 +86,25 @@ export function nearBuyerNames(typed: string, names: string[]) {
 
 export const money = (value: number) =>
   value.toLocaleString("bn-BD", { maximumFractionDigits: 2 });
+
+export const OLD_SLOTS = 6;
+export type OldSlot = { from: string; to: string; amount: number } | null;
+
+/**
+ * A buyer's unpaid older dates spread over the দাগ page's পুরাতন ১…৬ columns, oldest first.
+ * With more than six dates, the sixth column holds the sum of the sixth and every later one.
+ */
+export function oldSlots(old: Record<string, number>): OldSlot[] {
+  const dates = Object.keys(old)
+    .filter((d) => (old[d] ?? 0) > 0)
+    .sort();
+  return Array.from({ length: OLD_SLOTS }, (_, i) => {
+    const group = i < OLD_SLOTS - 1 ? dates.slice(i, i + 1) : dates.slice(i);
+    if (!group.length) return null;
+    return {
+      from: group[0]!,
+      to: group[group.length - 1]!,
+      amount: round(group.reduce((s, d) => s + (old[d] ?? 0), 0)),
+    };
+  });
+}

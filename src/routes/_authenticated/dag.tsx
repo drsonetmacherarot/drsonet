@@ -12,6 +12,8 @@ import { Workspace, useAccess } from "@/components/workspace";
 import { chalanHead } from "@/lib/chalan-queries";
 import { amount, bn, dhakaDate } from "@/lib/chalan-schema";
 import {
+  OLD_SLOTS,
+  oldSlots,
   applyPaymentToEntries,
   computeDag,
   money,
@@ -144,12 +146,24 @@ function DagPage() {
         </label>
       </div>
       <div className="mt-4 max-h-[70vh] overflow-auto rounded-lg border border-border">
-        <table className="w-full min-w-[920px] border-collapse text-sm">
+        <table className="w-full min-w-[1250px] border-collapse text-sm">
           <thead className="sticky top-0 z-20 bg-muted">
             <tr>
               <th className="sticky left-0 z-30 bg-muted p-3 text-left">নাম</th>
               <th className="p-3 text-right">নতুন</th>
-              <th className="p-3 text-right">পুরাতন</th>
+              {Array.from({ length: OLD_SLOTS }, (_, i) => (
+                <th
+                  key={i}
+                  className="whitespace-nowrap p-3 text-right"
+                  title={
+                    i === OLD_SLOTS - 1
+                      ? "এই পাইকারের ষষ্ঠ ও তার পরের সব পুরোনো বাকি"
+                      : "এই পাইকারের পুরোনো বাকি, পুরোনো থেকে নতুন ক্রমে"
+                  }
+                >
+                  পুরাতন {bn(i + 1)}
+                </th>
+              ))}
               <th className="p-3 text-right">মোট</th>
               <th className="p-3 text-right">জমা</th>
               <th className="p-3 text-right">অবশিষ্ট</th>
@@ -199,22 +213,29 @@ function DagPage() {
                     <span className="px-2 text-muted-foreground">—</span>
                   )}
                 </td>
-                <td className="p-1 text-right">
-                  {row.oldSum ? (
-                    <button
-                      type="button"
-                      className="min-h-11 w-full px-2 text-right font-semibold text-primary underline-offset-4 hover:underline"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setOpen({ buyerId: row.buyerId, view: "old" });
-                      }}
-                    >
-                      {money(row.oldSum)}
-                    </button>
-                  ) : (
-                    <span className="px-2 text-muted-foreground">—</span>
-                  )}
-                </td>
+                {oldSlots(row.old).map((slot, i) => (
+                  <td key={i} className="p-1 text-right">
+                    {slot ? (
+                      <button
+                        type="button"
+                        className="min-h-11 w-full whitespace-nowrap px-2 text-right text-primary underline-offset-4 hover:underline"
+                        aria-label={`${nameOf.get(row.buyerId)} পুরাতন ${bn(i + 1)}: ${short(slot.from)}${slot.to !== slot.from ? `–${short(slot.to)}` : ""}, ${money(slot.amount)} টাকা`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setOpen({ buyerId: row.buyerId, view: "fresh", from: slot.from, to: slot.to });
+                        }}
+                      >
+                        <span className="block font-semibold">{money(slot.amount)}</span>
+                        <span className="block text-xs text-muted-foreground">
+                          {short(slot.from)}
+                          {slot.to !== slot.from && ` – ${short(slot.to)}`}
+                        </span>
+                      </button>
+                    ) : (
+                      <span className="px-2 text-muted-foreground">—</span>
+                    )}
+                  </td>
+                ))}
                 <td className="p-3 text-right font-semibold">{money(row.total)}</td>
                 <td className="p-2 text-right">
                   {row.paidToday > 0 && (
@@ -254,7 +275,11 @@ function DagPage() {
             <tr>
               <td className="sticky left-0 z-30 bg-muted p-3">মোট</td>
               <td className="p-3 text-right">{money(sum((r) => r.fresh))}</td>
-              <td className="p-3 text-right">{money(sum((r) => r.oldSum))}</td>
+              {Array.from({ length: OLD_SLOTS }, (_, i) => (
+                <td key={i} className="p-3 text-right">
+                  {money(sum((r) => oldSlots(r.old)[i]?.amount ?? 0))}
+                </td>
+              ))}
               <td className="p-3 text-right">{money(sum((r) => r.total))}</td>
               <td className="p-3 text-right">{money(sum((r) => r.paidToday))}</td>
               <td className="p-3 text-right">{money(sum((r) => r.remaining))}</td>
@@ -358,17 +383,19 @@ function QuickPayment({
     <form
       onSubmit={submit}
       onClick={(event) => event.stopPropagation()}
-      className="flex min-w-[190px] items-center justify-end gap-1"
+      className="flex items-center justify-end gap-1"
     >
-      <input
-        className="simple-input h-9 min-h-9 w-24 min-w-0 px-2 py-1 text-right"
-        inputMode="decimal"
-        aria-label={`${buyerName}-এর জমার টাকা`}
-        placeholder="টাকা"
-        value={value}
-        onChange={(event) => setValue(event.target.value)}
-        disabled={busy}
-      />
+      <div className="w-28 shrink-0">
+        <input
+          className="simple-input h-9 min-h-9 min-w-0 px-2 py-1 text-right"
+          inputMode="decimal"
+          aria-label={`${buyerName}-এর জমার টাকা`}
+          placeholder="টাকা"
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+          disabled={busy}
+        />
+      </div>
       <Button
         type="submit"
         size="sm"
