@@ -1,6 +1,8 @@
 /**
  * ডাঃ সনেট মাছের আড়ৎ — ওয়েবসাইট থেকে গুগল শিটে একমুখী কপি।
  * শিটে কিছু লিখবেন না; প্রতি সিঙ্কে ওয়েবসাইটের তথ্য দিয়ে সারিগুলো আপডেট হয়।
+ * প্রথম ৭টি ট্যাব ওয়েবসাইটের পেজের মতো হিসাব (আয় ব্যয়, ম্যানাজার, অগ্রিম খাতা, দাগ, দাগ খতিয়ান,
+ * সাপ্লাইয়ার, সাপ্লাইয়ার খতিয়ান); "ডাটা - …" ট্যাবগুলো ডাটাবেসের প্রতিটি সারির কপি।
  * সেটআপ: README.md দেখুন (Script Properties-এ SYNC_TOKEN দিন, তারপর মেনু থেকে
  * "প্রতি ১ মিনিটে চালু করুন")।
  */
@@ -42,6 +44,7 @@ function syncNow() {
     var url = props.getProperty("SYNC_URL") || SYNC_URL;
     var state = JSON.parse(props.getProperty("STATE") || '{"cursors":{},"deletedCursor":0}');
     var ack = [];
+    var changed = !state.reportsBuilt;
     var started = Date.now();
     for (var round = 0; round < 100; round++) {
       var res = callSite(url, token, {
@@ -55,11 +58,17 @@ function syncNow() {
       var titles = {};
       res.tables.forEach(function (t) {
         titles[t.table] = t.title;
-        if (t.rows.length) upsertRows(t.title, t.headers, t.rows);
+        if (t.rows.length) {
+          upsertRows(t.title, t.headers, t.rows);
+          changed = true;
+        }
         state.cursors[t.table] = t.cursor;
         more = more || t.more;
       });
-      if (res.deleted.rows.length) deleteRows(res.deleted.rows, titles);
+      if (res.deleted.rows.length) {
+        deleteRows(res.deleted.rows, titles);
+        changed = true;
+      }
       state.deletedCursor = res.deleted.cursor;
       more = more || res.deleted.more;
       if (res.archive.rows.length) {
@@ -76,6 +85,14 @@ function syncNow() {
     }
     if (ack.length) {
       callSite(url, token, { cursors: state.cursors, deletedCursor: state.deletedCursor, archiveAck: ack, limit: 1 });
+    }
+    // The page tabs (আয় ব্যয়, ম্যানাজার, দাগ …) are rebuilt whole, only when something changed.
+    if (changed) {
+      callSite(url, token, { reports: true }).reports.forEach(function (r, i) {
+        writeReport(r.title, r.headers, r.rows, i);
+      });
+      state.reportsBuilt = true;
+      props.setProperty("STATE", JSON.stringify(state));
     }
   } finally {
     lock.releaseLock();
@@ -187,4 +204,25 @@ function appendArchive(title, headers, rows) {
     return !index[String(r[0])];
   });
   if (fresh.length) sh.getRange(Math.max(sh.getLastRow(), 1) + 1, 1, fresh.length, headers.length).setValues(fresh);
+}
+
+/** Replaces a page tab's contents; new page tabs are placed first, in the website's order. */
+function writeReport(title, headers, rows, position) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(title);
+  if (!sh) {
+    sh = ss.insertSheet(title, position);
+    sh.setFrozenRows(1);
+    sh.setFrozenColumns(1);
+  }
+  var width = headers.length;
+  if (sh.getMaxColumns() < width) sh.insertColumnsAfter(sh.getMaxColumns(), width - sh.getMaxColumns());
+  if (sh.getMaxRows() < rows.length + 1) sh.insertRowsAfter(sh.getMaxRows(), rows.length + 1 - sh.getMaxRows());
+  sh.clearContents();
+  headers.forEach(function (h, i) {
+    // Dates and phone numbers stay as written (no date guessing, no lost leading 0).
+    if (h === "তারিখ" || h === "ফোন") sh.getRange(1, i + 1, sh.getMaxRows(), 1).setNumberFormat("@");
+  });
+  sh.getRange(1, 1, 1, width).setValues([headers]).setFontWeight("bold");
+  if (rows.length) sh.getRange(2, 1, rows.length, width).setValues(rows);
 }

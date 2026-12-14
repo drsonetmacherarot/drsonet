@@ -302,6 +302,13 @@
       "when": 1797400003000,
       "tag": "0042_sheet_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797400004000,
+      "tag": "0043_sheet_dag_entries",
+      "breakpoints": true
     }
   ]
 }

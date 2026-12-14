@@ -49,6 +49,10 @@
   are deleted only after the Sheet acks them into the "কার্যক্রম আর্কাইভ" tab.
 - New business table → add it to the 0042 table list (new migration), `SHEET_TABLES` and the
   `sheet_changes` whitelist.
+- Page tabs (আয় ব্যয়, ম্যানাজার, অগ্রিম খাতা, দাগ, দাগ খতিয়ান, সাপ্লাইয়ার, সাপ্লাইয়ার খতিয়ান) come from
+  `src/lib/sheet-reports.ts` (`{reports: true}` request), built with the pages' own helpers, and are
+  rewritten whole when a sync saw changes. Change a page's math → keep its tab in step.
+  `dag_entries_all` (0043, service role only) feeds the দাগ tabs.
 
 ## Android app (android/)
 - WebView wrapper around the site; built into an APK by `.github/workflows/android.yml` (no Android SDK in the cloud dev container; GitHub runners have it). The site URL lives in `android/gradle.properties` (`appUrl`); the build refuses the `CHANGE-ME` placeholder.

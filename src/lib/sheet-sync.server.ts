@@ -10,6 +10,8 @@ import {
   sameToken,
   sheetRow,
 } from "./sheet-sync";
+import { buildReports, type ReportData } from "./sheet-reports";
+import { dhakaDate } from "./chalan-schema";
 
 type Admin = SupabaseClient<Database>;
 type Body = {
@@ -17,6 +19,8 @@ type Body = {
   deletedCursor?: number;
   archiveAck?: string[];
   limit?: number;
+  /** Ask for the page tabs (আয় ব্যয়, ম্যানাজার, দাগ …) instead of the row changes. */
+  reports?: boolean;
 };
 // The sync functions are newer than the generated types.
 type Rpc = (
@@ -50,6 +54,13 @@ export async function handleSheetSync(
   }
   const db = admin ?? (await import("@/integrations/supabase/client.server")).supabaseAdmin;
   const rpc = db.rpc.bind(db) as unknown as Rpc;
+  if (body.reports) {
+    try {
+      return json({ reports: buildReports(await loadReportData(db, rpc)) });
+    } catch {
+      return json({ error: "হিসাবের ট্যাব বানানো যায়নি" }, 500);
+    }
+  }
   const limit = Math.min(Math.max(Number(body.limit) || 1000, 1), 5000);
 
   // 1. কার্যক্রম lines the sheet has saved can leave the database (only the old ones).
@@ -131,4 +142,93 @@ export async function handleSheetSync(
     },
     archived,
   });
+}
+
+type Page<T> = PromiseLike<{ data: T[] | null; error: { message: string } | null }>;
+/** Every row of a query, 1000 at a time (PostgREST's page size). */
+async function all<T>(page: (from: number, to: number) => Page<T>): Promise<T[]> {
+  const rows: T[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await page(from, from + 999);
+    if (error || !data) throw new Error(error?.message ?? "no data");
+    rows.push(...data);
+    if (data.length < 1000) return rows;
+  }
+}
+
+/** Everything the page tabs are built from (whole history; the database is small). */
+async function loadReportData(db: Admin, rpc: Rpc): Promise<ReportData> {
+  const today = dhakaDate();
+  const [
+    chalans,
+    dailyExpenses,
+    advanceEntries,
+    dayEntries,
+    cashAdditions,
+    chalanCash,
+    salary,
+    buyers,
+    nonrefundable,
+    dag,
+    ledger,
+  ] = await Promise.all([
+    all((a, b) =>
+      db
+        .from("chalans")
+        .select(
+          "id,number,date,supplier_name,address,phone,weight,gross,net,commission,tax,labor,association,expenses,extra",
+        )
+        .eq("deleted", false)
+        .order("id")
+        .range(a, b),
+    ),
+    all((a, b) => db.from("daily_expenses").select("date,field,amount").order("id").range(a, b)),
+    all((a, b) =>
+      db
+        .from("advance_entries")
+        .select("date,supplier,field,amount,party")
+        .order("updated_at")
+        .order("id")
+        .range(a, b),
+    ),
+    all((a, b) =>
+      db.from("advance_day_entries").select("date,field,amount").order("id").range(a, b),
+    ),
+    all((a, b) => db.from("advance_cash_additions").select("date,amount").order("id").range(a, b)),
+    all((a, b) =>
+      db
+        .from("buyer_payments")
+        .select("date,amount")
+        .not("chalan_id", "is", null)
+        .order("id")
+        .range(a, b),
+    ),
+    all((a, b) => db.from("salary_entries").select("date,amount").order("id").range(a, b)),
+    all((a, b) => db.from("buyers").select("id,name,address,phone,active").order("id").range(a, b)),
+    all((a, b) =>
+      db
+        .from("buyer_nonrefundable")
+        .select("buyer_id,date,amount")
+        .gt("amount", 0)
+        .order("id")
+        .range(a, b),
+    ),
+    rpc("dag_entries_all", { _until: "9999-12-31" }),
+    rpc("advance_ledger", { _from: "2000-01-01", _to: "9999-12-31" }),
+  ]);
+  if (dag.error || ledger.error) throw new Error("rpc failed");
+  return {
+    today,
+    chalans,
+    dailyExpenses,
+    advanceEntries,
+    dayEntries,
+    cashAdditions,
+    chalanCash,
+    salary,
+    buyers,
+    nonrefundable,
+    dagEntries: dag.data as ReportData["dagEntries"],
+    ledger: ledger.data as ReportData["ledger"],
+  };
 }

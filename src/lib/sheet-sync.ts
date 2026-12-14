@@ -74,7 +74,7 @@ const staff = (r: Row, l: Lookups) => l.staff.get(Number(r.slot)) || `কর্�
 export const SHEET_TABLES: SheetTable[] = [
   {
     table: "chalans",
-    title: "চালান",
+    title: "ডাটা - চালান",
     key: "id",
     columns: [
       ["চালান নং", (r) => num(r.number)],
@@ -98,7 +98,7 @@ export const SHEET_TABLES: SheetTable[] = [
   },
   {
     table: "buyers",
-    title: "পাইকার",
+    title: "ডাটা - পাইকার",
     key: "id",
     columns: [
       ["নাম", (r) => text(r.name)],
@@ -109,7 +109,7 @@ export const SHEET_TABLES: SheetTable[] = [
   },
   {
     table: "buyer_payments",
-    title: "জমা",
+    title: "ডাটা - জমা",
     key: "id",
     columns: [
       ["তারিখ", (r) => text(r.date)],
@@ -121,7 +121,7 @@ export const SHEET_TABLES: SheetTable[] = [
   },
   {
     table: "buyer_nonrefundable",
-    title: "দাগ অফেরতযোগ্য",
+    title: "ডাটা - দাগ অফেরতযোগ্য",
     key: "id",
     columns: [
       ["তারিখ", (r) => text(r.date)],
@@ -131,7 +131,7 @@ export const SHEET_TABLES: SheetTable[] = [
   },
   {
     table: "advance_entries",
-    title: "বিক্রেতাদের হিসাব",
+    title: "ডাটা - বিক্রেতাদের হিসাব",
     key: "id",
     columns: [
       ["তারিখ", (r) => text(r.date)],
@@ -142,7 +142,7 @@ export const SHEET_TABLES: SheetTable[] = [
   },
   {
     table: "advance_day_entries",
-    title: "পুরো দিনের হিসাব",
+    title: "ডাটা - পুরো দিনের হিসাব",
     key: "id",
     columns: [
       ["তারিখ", (r) => text(r.date)],
@@ -152,7 +152,7 @@ export const SHEET_TABLES: SheetTable[] = [
   },
   {
     table: "advance_cash_additions",
-    title: "নতুন হাতে ক্যাশ",
+    title: "ডাটা - নতুন হাতে ক্যাশ",
     key: "id",
     columns: [
       ["তারিখ", (r) => text(r.date)],
@@ -162,7 +162,7 @@ export const SHEET_TABLES: SheetTable[] = [
   },
   {
     table: "daily_expenses",
-    title: "আয় ব্যয়",
+    title: "ডাটা - আয় ব্যয়",
     key: "id",
     columns: [
       ["তারিখ", (r) => text(r.date)],
@@ -172,7 +172,7 @@ export const SHEET_TABLES: SheetTable[] = [
   },
   {
     table: "salary_staff",
-    title: "কর্মচারী",
+    title: "ডাটা - কর্মচারী",
     key: "slot",
     columns: [
       ["ক্রম", (r) => num(r.slot)],
@@ -181,7 +181,7 @@ export const SHEET_TABLES: SheetTable[] = [
   },
   {
     table: "salary_entries",
-    title: "বেতন",
+    title: "ডাটা - বেতন",
     key: "id",
     columns: [
       ["তারিখ", (r) => text(r.date)],
@@ -191,7 +191,7 @@ export const SHEET_TABLES: SheetTable[] = [
   },
   {
     table: "salary_attendance",
-    title: "অ্যাটেনডেন্স",
+    title: "ডাটা - অ্যাটেনডেন্স",
     key: "date",
     columns: [
       ["তারিখ", (r) => text(r.date)],
