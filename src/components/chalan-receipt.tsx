@@ -63,7 +63,7 @@ export const ChalanReceipt = forwardRef<HTMLDivElement, Props>(function ChalanRe
             </tbody>
           </table>
           <div className="receipt-totals">
-            <b>
+            <b className="receipt-weight">
               মোট ওজন: {bn(t.weight)} কেজি ({maundText(t.weight)})
             </b>
             <b>দাগঃ {bn(p.items.length)}</b>
