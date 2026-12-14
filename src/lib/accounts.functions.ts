@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { accountSchema, defaultPermissions, updateAccountSchema } from "./account-schema";
 
@@ -184,17 +185,32 @@ export const updateUser = createServerFn({ method: "POST" })
   });
 export const getActivity = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
+  .inputValidator(
+    z.object({ date: z.iso.date().optional(), userId: z.uuid().optional() }).default({}),
+  )
+  .handler(async ({ context, data }) => {
     const { data: isAdmin } = await context.supabase.rpc("has_role", {
       _user_id: context.userId,
       _role: "admin",
     });
     if (!isAdmin) throw new Error("অনুমতি নেই");
-    const { data, error } = await context.supabase
+    let query = context.supabase
       .from("activity_log")
-      .select("*,profiles(name)")
+      .select("id,created_at,action,details,user_id,profiles(name)")
       .order("created_at", { ascending: false })
-      .limit(100);
-    if (error) throw new Error("কার্যক্রম পাওয়া যায়নি");
-    return data ?? [];
+      .limit(500);
+    // A Dhaka calendar day (UTC+6, no daylight saving).
+    if (data.date) {
+      const start = new Date(`${data.date}T00:00:00+06:00`);
+      query = query
+        .gte("created_at", start.toISOString())
+        .lt("created_at", new Date(start.getTime() + 86400000).toISOString());
+    }
+    if (data.userId) query = query.eq("user_id", data.userId);
+    const [rows, people] = await Promise.all([
+      query,
+      context.supabase.from("profiles").select("id,name").order("name"),
+    ]);
+    if (rows.error) throw new Error("কার্যক্রম পাওয়া যায়নি");
+    return { rows: rows.data ?? [], users: people.data ?? [] };
   });

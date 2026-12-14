@@ -288,6 +288,13 @@
       "when": 1797400001000,
       "tag": "0040_nonrefundable_reduces_dues",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797400002000,
+      "tag": "0041_activity_everywhere",
+      "breakpoints": true
     }
   ]
 }
