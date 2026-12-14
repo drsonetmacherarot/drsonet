@@ -22,7 +22,7 @@ import {
   dhakaDate,
   itemSchema,
   lineAmount,
-  maunds,
+  maundText,
 } from "@/lib/chalan-schema";
 import type { Database } from "@/integrations/supabase/types";
 const logoUrl = "/logo.jpg";
@@ -484,7 +484,7 @@ export function ChalanEditor({
           <div className="flex justify-between font-semibold">
             <span>মোট ওজন</span>
             <span>
-              {bn(totals.weight)} কেজি ({bn(maunds(totals.weight))} মণ)
+              {bn(totals.weight)} কেজি ({maundText(totals.weight)})
             </span>
           </div>
           <div className="flex justify-between border-b border-border pb-3 font-semibold">

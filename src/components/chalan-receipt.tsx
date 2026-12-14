@@ -1,5 +1,5 @@
 import { forwardRef } from "react";
-import { bn, chalanTotals, lineAmount, maunds, type ChalanItem } from "@/lib/chalan-schema";
+import { bn, chalanTotals, lineAmount, maundText, type ChalanItem } from "@/lib/chalan-schema";
 // ব্যানারের ছবি: public/chalan-banner.png
 const bannerUrl = "/chalan-banner.png";
 
@@ -66,7 +66,7 @@ export const ChalanReceipt = forwardRef<HTMLDivElement, Props>(function ChalanRe
           </table>
           <div className="receipt-totals">
             <b>
-              মোট ওজন: {bn(t.weight)} কেজি ({bn(maunds(t.weight))} মণ)
+              মোট ওজন: {bn(t.weight)} কেজি ({maundText(t.weight)})
             </b>
             <b>দাগঃ {bn(p.items.length)}</b>
             <b className="receipt-line">মোট টাকা: {bn(t.gross)} টাকা</b>

@@ -64,3 +64,14 @@ export function dhakaDate() {
   }).format(new Date());
 }
 export const maunds = (weight: number) => Number((weight / KG_PER_MAUND).toFixed(3));
+/** Whole maunds and the leftover kilograms, e.g. 192.5 kg → { maund: 4, kg: 32.5 }. */
+export function maundParts(weight: number) {
+  const maund = Math.floor((weight + 1e-9) / KG_PER_MAUND);
+  const kg = Number(Math.max(0, weight - maund * KG_PER_MAUND).toFixed(3));
+  return { maund, kg };
+}
+/** "৪ মণ ৩২.৫ কেজি"; the kilogram part is left out when the weight is whole maunds. */
+export function maundText(weight: number) {
+  const { maund, kg } = maundParts(weight);
+  return kg ? `${bn(maund)} মণ ${bn(kg)} কেজি` : `${bn(maund)} মণ`;
+}

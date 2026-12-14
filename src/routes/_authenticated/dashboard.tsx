@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import { chalansOptions } from "@/lib/chalan-queries";
 import { getOwnerDashboard } from "@/lib/dashboard.functions";
-import { bn, dhakaDate, maunds } from "@/lib/chalan-schema";
+import { bn, dhakaDate, maundText } from "@/lib/chalan-schema";
 import { useState, useEffect } from "react";
 import {
   ReceiptText,
@@ -164,7 +164,7 @@ function OwnerSummary() {
     {
       label: "আজকের ওজন (কেজি)",
       value: bn(data.todayWeight),
-      detail: `${bn(maunds(data.todayWeight))} মণ`,
+      detail: maundText(data.todayWeight),
     },
     { label: "আজকের চালান সংখ্যা", value: bn(data.todayChalanCount), detail: "" },
     { label: "আজকের মোট আয়", value: `৳ ${bn(data.todayIncome)}`, detail: "" },
