@@ -16,6 +16,7 @@ import {
   Plus,
   ArrowUpRight,
   ChartNoAxesCombined,
+  NotebookText,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Workspace, useAccess } from "@/components/workspace";
@@ -129,6 +130,20 @@ function Dashboard() {
               </Button>
             );
           })}
+        {(data?.isAdmin ||
+          data?.permissions.some((p) => p.module === "advances" && p.can_view)) && (
+          <Button asChild variant="ghost" className="module-tile h-auto whitespace-normal">
+            <Link to="/advance-ledger">
+              <div className="flex w-full items-center justify-between">
+                <div className="module-icon">
+                  <NotebookText size={23} />
+                </div>
+                <ArrowUpRight size={17} className="text-muted-foreground" />
+              </div>
+              <span className="w-full">অগ্রিম খাতা</span>
+            </Link>
+          </Button>
+        )}
         {data?.isAdmin && (
           <>
             <Button asChild variant="ghost" className="module-tile h-auto">
