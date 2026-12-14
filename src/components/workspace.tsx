@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { ThemeButton } from "./auth-screen";
 import { getAccess } from "@/lib/accounts.functions";
 import { supabase } from "@/integrations/supabase/client";
+import type { AppModule } from "@/lib/module-access";
 // Logo served from the public folder.
 const logo = "/logo.jpg";
 export function useAccess() {
@@ -34,10 +35,13 @@ export function Workspace({
   children,
   title,
   caption,
+  module,
 }: {
   children: ReactNode;
   title: string;
   caption?: string;
+  /** When set, the page body shows only to users who may view this module. */
+  module?: AppModule;
 }) {
   const { data, error, isLoading } = useAccess();
   const allowed = (module: string) =>
@@ -116,17 +120,21 @@ export function Workspace({
               আয় ব্যয়
             </Link>
           )}
-          <Link to="/advance" activeProps={{ className: "active" }}>
-            <HandCoins size={20} />
-            ম্যানাজার
-          </Link>
-          <Link to="/advance-ledger" activeProps={{ className: "active" }}>
-            <NotebookText size={20} />
-            অগ্রিম খাতা
-          </Link>
-          <div className="px-3 pt-4 text-xs text-muted-foreground">ব্যবস্থাপনা</div>
+          {allowed("advances") && (
+            <>
+              <Link to="/advance" activeProps={{ className: "active" }}>
+                <HandCoins size={20} />
+                ম্যানাজার
+              </Link>
+              <Link to="/advance-ledger" activeProps={{ className: "active" }}>
+                <NotebookText size={20} />
+                অগ্রিম খাতা
+              </Link>
+            </>
+          )}
           {data.isAdmin && (
             <>
+              <div className="px-3 pt-4 text-xs text-muted-foreground">ব্যবস্থাপনা</div>
               <Link to="/users" activeProps={{ className: "active" }}>
                 <UsersRound size={20} />
                 ব্যবহারকারী
@@ -170,7 +178,11 @@ export function Workspace({
             </Button>
           </div>
         </header>
-        {children}
+        {!module || allowed(module) ? (
+          children
+        ) : (
+          <div className="empty-section mt-6">এই পাতা দেখার অনুমতি নেই</div>
+        )}
       </main>
       <nav className="bottom-nav">
         <Link to="/dashboard" activeProps={{ className: "active" }}>

@@ -63,7 +63,7 @@ function AdvanceLedger() {
     editMut.mutateAsync({ data: { id, amount, party } });
 
   return (
-    <Workspace title="অগ্রিম খাতা" caption="ম্যানাজার পেজের অগ্রিম প্রদান ও অগ্রিম আদায়">
+    <Workspace module="advances" title="অগ্রিম খাতা" caption="ম্যানাজার পেজের অগ্রিম প্রদান ও অগ্রিম আদায়">
       <div className="mt-6 flex flex-wrap items-end gap-3">
         <label className="grid gap-1 text-sm">
           শুরু

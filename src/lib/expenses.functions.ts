@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
 import { yearSummary } from "@/lib/expense-dashboard";
+import { assertCanView } from "./module-access";
 
 type Client = SupabaseClient<Database>;
 
@@ -92,7 +93,11 @@ export async function loadExpenseRange(supabase: Client, start: string, end: str
     chalans: ch,
     advance: [
       ...adv.map((e) => ({ ...e, amount: Number(e.amount) })),
-      ...nonrefundable.map((e) => ({ date: e.date, field: "nonrefundable", amount: Number(e.amount) })),
+      ...nonrefundable.map((e) => ({
+        date: e.date,
+        field: "nonrefundable",
+        amount: Number(e.amount),
+      })),
     ],
     dayClosing: day.map((e) => ({ ...e, amount: Number(e.amount) })),
     salary: salary.map((e) => ({ ...e, amount: Number(e.amount) })),
@@ -112,6 +117,7 @@ export const getExpenseYear = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ year: z.number().int().min(2000).max(2100) }))
   .handler(async ({ context, data }) => {
+    await assertCanView(context.supabase, ["expenses"], "আয় ব্যয় দেখার অনুমতি নেই");
     const rows = await loadExpenseRange(
       context.supabase,
       `${data.year}-01-01`,
@@ -123,7 +129,10 @@ export const getExpenseYear = createServerFn({ method: "GET" })
 export const getExpenses = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ month: z.string().regex(/^\d{4}-\d{2}$/) }))
-  .handler(({ context, data }) => loadExpenseMonth(context.supabase, data.month));
+  .handler(async ({ context, data }) => {
+    await assertCanView(context.supabase, ["expenses"], "আয় ব্যয় দেখার অনুমতি নেই");
+    return loadExpenseMonth(context.supabase, data.month);
+  });
 
 export const saveExpense = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

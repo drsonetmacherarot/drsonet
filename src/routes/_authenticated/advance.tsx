@@ -57,7 +57,7 @@ function Advance() {
   const heading = `${d.toLocaleDateString("bn-BD", { weekday: "long" })}, ${d.toLocaleDateString("bn-BD")}`;
 
   return (
-    <Workspace title="ম্যানাজার" caption="দৈনিক হিসাব">
+    <Workspace module="advances" title="ম্যানাজার" caption="দৈনিক হিসাব">
       <div className="mt-6 grid gap-3 sm:flex sm:items-center">
         <div className="whitespace-nowrap text-xl font-bold text-primary">{heading}</div>
         <input

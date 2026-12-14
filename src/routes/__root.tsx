@@ -40,14 +40,19 @@ function NotFoundComponent() {
 function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error(error);
   const router = useRouter();
+  const denied = error instanceof Error && error.message.includes("অনুমতি নেই");
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
         <h1 className="text-xl font-semibold tracking-tight text-foreground">
-          পাতাটি লোড করা যায়নি
+          {denied ? error.message : "পাতাটি লোড করা যায়নি"}
         </h1>
-        <p className="mt-2 text-sm text-muted-foreground">আবার চেষ্টা করুন অথবা হোমে ফিরে যান।</p>
+        <p className="mt-2 text-sm text-muted-foreground">
+          {denied
+            ? "মালিকের কাছে অনুমতি চেয়ে নিন অথবা হোমে ফিরে যান।"
+            : "আবার চেষ্টা করুন অথবা হোমে ফিরে যান।"}
+        </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <Button
             onClick={() => {

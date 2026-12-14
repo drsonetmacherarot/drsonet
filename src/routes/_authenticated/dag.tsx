@@ -82,7 +82,7 @@ function DagPage() {
   const selected = open && rows.find((r) => r.buyerId === open.buyerId);
 
   return (
-    <Workspace title="দাগ">
+    <Workspace title="দাগ" module="dues">
       <div className="mt-6 flex flex-wrap items-center gap-2">
         <Button
           variant="outline"

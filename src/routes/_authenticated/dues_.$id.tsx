@@ -43,7 +43,7 @@ function BuyerLedger() {
   const totalAmount = entries.reduce((sum, entry) => sum + entry.exact, 0);
 
   return (
-    <Workspace title={buyer.name} caption="পাইকারের খতিয়ান ও চালানের সব হিসাব">
+    <Workspace module="buyers" title={buyer.name} caption="পাইকারের খতিয়ান ও চালানের সব হিসাব">
       <div className="mt-6 flex flex-wrap gap-2">
         <Button asChild variant="outline">
           <Link to="/dues"><ArrowLeft />খতিয়ানে ফিরুন</Link>

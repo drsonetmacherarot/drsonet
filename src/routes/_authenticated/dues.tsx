@@ -113,7 +113,7 @@ function BuyerDirectory() {
   }
 
   return (
-    <Workspace title="খতিয়ান (দাগ)" caption="পাইকারের নামে ক্লিক করে তার সব চালানের হিসাব দেখুন">
+    <Workspace module="buyers" title="খতিয়ান (দাগ)" caption="পাইকারের নামে ক্লিক করে তার সব চালানের হিসাব দেখুন">
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
         <label className="relative w-full max-w-md">
           <input

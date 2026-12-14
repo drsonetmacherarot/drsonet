@@ -18,7 +18,7 @@ function SupplierDirectory() {
   const [query, setQuery] = useState("");
   const list = suppliersFrom(data).filter((s) => `${s.key} ${s.address} ${s.phone}`.includes(supplierKey(query)));
   return (
-    <Workspace title="সাপ্লাইয়ার খতিয়ান" caption="নামে ক্লিক করে সাপ্লাইয়ারের সব চালান দেখুন">
+    <Workspace module="suppliers" title="সাপ্লাইয়ার খতিয়ান" caption="নামে ক্লিক করে সাপ্লাইয়ারের সব চালান দেখুন">
       <label className="relative mt-6 block w-full max-w-md">
         <input className="simple-input pr-10" aria-label="সাপ্লাইয়ার খুঁজুন" placeholder="নাম, ঠিকানা বা ফোন" value={query} onChange={(e) => setQuery(e.target.value)} />
         <Search className="absolute right-3 top-3 size-5 text-muted-foreground" />

@@ -61,7 +61,7 @@ function Expenses() {
   });
 
   return (
-    <Workspace title="আয় ব্যয়" caption={label}>
+    <Workspace module="expenses" title="আয় ব্যয়" caption={label}>
       <ExpenseDashboard />
       <div className="mt-6 flex items-center gap-3">
         <input

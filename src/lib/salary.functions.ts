@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { SALARY_SLOTS } from "@/lib/salary";
+import { assertCanView } from "./module-access";
 
 const month = z.string().regex(/^\d{4}-\d{2}$/);
 const monthEnd = (m: string) => {
@@ -14,6 +15,7 @@ export const getSalary = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ month }))
   .handler(async ({ context, data }) => {
+    await assertCanView(context.supabase, ["advances"], "বেতন দেখার অনুমতি নেই");
     const from = `${data.month}-01`;
     const to = monthEnd(data.month);
     const [staff, entries, attendance] = await Promise.all([

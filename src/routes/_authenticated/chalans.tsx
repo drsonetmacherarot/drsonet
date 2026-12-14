@@ -29,7 +29,7 @@ function Chalans() {
   const canCreate =
     access?.isAdmin || access?.permissions.some((p) => p.module === "chalans" && p.can_create);
   return (
-    <Workspace title="চালান">
+    <Workspace title="চালান" module="chalans">
       <div className="mt-6 flex flex-wrap justify-between gap-3">
         <p className="self-center text-muted-foreground">{bn(filtered.length)}টি চালান</p>
         {canCreate && (

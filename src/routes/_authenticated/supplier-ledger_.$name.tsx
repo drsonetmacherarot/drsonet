@@ -20,7 +20,7 @@ function SupplierLedger() {
   const rows = data.filter((r) => supplierKey(r.supplier_name) === supplierKey(name));
   const s = suppliersFrom(rows)[0];
   return (
-    <Workspace title={s?.name ?? name} caption="সাপ্লাইয়ারের খতিয়ান">
+    <Workspace module="suppliers" title={s?.name ?? name} caption="সাপ্লাইয়ারের খতিয়ান">
       <div className="mt-6 flex flex-wrap gap-3">
         <Button asChild variant="outline"><Link to="/supplier-ledger"><ArrowLeft />খতিয়ানে ফিরুন</Link></Button>
         <Button variant="outline" className="print-hidden" onClick={() => printPage()}><Printer />প্রিন্ট</Button>

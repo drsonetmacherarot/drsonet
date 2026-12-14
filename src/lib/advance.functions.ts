@@ -10,11 +10,13 @@ import {
 } from "@/lib/advance";
 import type { AdvanceDayField } from "@/lib/advance";
 import { managerCashAdditionSchema } from "./chalan-cash";
+import { assertCanView } from "./module-access";
 
 export const getAdvance = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ date: z.iso.date() }))
   .handler(async ({ context, data }) => {
+    await assertCanView(context.supabase, ["advances"], "ম্যানাজার পেজ দেখার অনুমতি নেই");
     const [ent, day, cash, additions, additionsTotal, names] = await Promise.all([
       context.supabase
         .from("advance_entries")
@@ -138,6 +140,7 @@ export const getAdvanceLedger = createServerFn({ method: "GET" })
       .refine((d) => d.from <= d.to, "শুরুর তারিখ শেষের তারিখের আগে দিন"),
   )
   .handler(async ({ context, data }) => {
+    await assertCanView(context.supabase, ["advances"], "অগ্রিম খাতা দেখার অনুমতি নেই");
     const { data: rows, error } = await context.supabase.rpc("advance_ledger", {
       _from: data.from,
       _to: data.to,

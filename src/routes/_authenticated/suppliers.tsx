@@ -19,7 +19,7 @@ function Suppliers() {
   const rows = data.filter((r) => !date || r.date === date);
   const total = (k: "weight" | "gross" | "expenses" | "net") => rows.reduce((s, r) => s + Number(r[k]), 0);
   return (
-    <Workspace title="সাপ্লাইয়ার" caption="চালান থেকে সাপ্লাইয়ারদের দৈনিক হিসাব">
+    <Workspace module="supplier-invoices" title="সাপ্লাইয়ার" caption="চালান থেকে সাপ্লাইয়ারদের দৈনিক হিসাব">
       <div className="mt-6 flex flex-wrap items-center gap-3">
         <input type="date" aria-label="তারিখ" className="simple-input w-auto" value={date} onChange={(e) => setDate(e.target.value)} />
         <button type="button" className="text-sm text-primary underline" onClick={() => setDate("")}>সব তারিখ</button>
