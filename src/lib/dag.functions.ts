@@ -8,7 +8,7 @@ export const getDag = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator(dateInput)
   .handler(async ({ context, data }) => {
-    const [buyers, entries, payments] = await Promise.all([
+    const [buyers, entries, payments, nonrefundable] = await Promise.all([
       context.supabase.from("buyers").select("id,name,address,phone,active").order("name"),
       context.supabase.rpc("dag_entries", { _until: data.date }),
       context.supabase
@@ -16,14 +16,42 @@ export const getDag = createServerFn({ method: "GET" })
         .select("id,buyer_id,amount,note,created_at")
         .eq("date", data.date)
         .order("created_at"),
+      context.supabase.from("buyer_nonrefundable").select("buyer_id,amount").eq("date", data.date),
     ]);
-    if (buyers.error || entries.error || payments.error)
+    if (buyers.error || entries.error || payments.error || nonrefundable.error)
       throw new Error("দাগ দেখার অনুমতি নেই অথবা তথ্য পাওয়া যায়নি");
     return {
       buyers: buyers.data,
       entries: entries.data.map((e) => ({ ...e, charge: Number(e.charge), paid: Number(e.paid) })),
       payments: payments.data.map((p) => ({ ...p, amount: Number(p.amount) })),
+      /** অফেরতযোগ্য per buyer for this date: an expense only, never part of অবশিষ্ট. */
+      nonrefundable: Object.fromEntries(nonrefundable.data.map((n) => [n.buyer_id, Number(n.amount)])) as Record<string, number>,
     };
+  });
+
+/** Sets a buyer's অফেরতযোগ্য for a day (0 clears it). Feeds আয় ব্যয় অফের; does not touch the buyer's dues. */
+export const saveNonrefundable = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    z.object({
+      buyerId: z.uuid(),
+      date: z.iso.date(),
+      amount: z.number().finite().min(0, "টাকার অঙ্ক দিন").max(100000000),
+    }),
+  )
+  .handler(async ({ context, data }) => {
+    const { error } = await context.supabase.from("buyer_nonrefundable").upsert(
+      {
+        buyer_id: data.buyerId,
+        date: data.date,
+        amount: data.amount,
+        updated_by: context.userId,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "date,buyer_id" },
+    );
+    if (error) throw new Error("অফেরতযোগ্য সংরক্ষণ করা যায়নি অথবা অনুমতি নেই");
+    return { ok: true };
   });
 
 export const getDagLines = createServerFn({ method: "GET" })

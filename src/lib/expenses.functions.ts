@@ -27,7 +27,7 @@ export async function fetchAll<T>(
 
 /** Loads everything the আয় ব্যয় sheet is built from, for dates start..end (inclusive). */
 export async function loadExpenseRange(supabase: Client, start: string, end: string) {
-  const [exp, ch, adv, day, salary] = await Promise.all([
+  const [exp, ch, adv, day, salary, nonrefundable] = await Promise.all([
     fetchAll((a, b) =>
       supabase
         .from("daily_expenses")
@@ -76,11 +76,24 @@ export async function loadExpenseRange(supabase: Client, start: string, end: str
         .order("id")
         .range(a, b),
     ),
+    // দাগ অফেরতযোগ্য: added to অফের alongside the ম্যানাজার অফেরতযোগ্য.
+    fetchAll((a, b) =>
+      supabase
+        .from("buyer_nonrefundable")
+        .select("date,amount")
+        .gte("date", start)
+        .lte("date", end)
+        .order("id")
+        .range(a, b),
+    ),
   ]);
   return {
     manual: exp.map((e) => ({ ...e, amount: Number(e.amount) })),
     chalans: ch,
-    advance: adv.map((e) => ({ ...e, amount: Number(e.amount) })),
+    advance: [
+      ...adv.map((e) => ({ ...e, amount: Number(e.amount) })),
+      ...nonrefundable.map((e) => ({ date: e.date, field: "nonrefundable", amount: Number(e.amount) })),
+    ],
     dayClosing: day.map((e) => ({ ...e, amount: Number(e.amount) })),
     salary: salary.map((e) => ({ ...e, amount: Number(e.amount) })),
   };

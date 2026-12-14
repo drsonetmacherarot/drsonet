@@ -233,6 +233,42 @@ export type Database = {
         };
         Relationships: [];
       };
+      buyer_nonrefundable: {
+        Row: {
+          amount: number;
+          buyer_id: string;
+          date: string;
+          id: string;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount?: number;
+          buyer_id: string;
+          date: string;
+          id?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          amount?: number;
+          buyer_id?: string;
+          date?: string;
+          id?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "buyer_nonrefundable_buyer_id_fkey";
+            columns: ["buyer_id"];
+            isOneToOne: false;
+            referencedRelation: "buyers";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       buyer_payments: {
         Row: {
           amount: number;

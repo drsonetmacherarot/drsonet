@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { ChevronLeft, ChevronRight, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -11,9 +11,15 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { Workspace, useAccess } from "@/components/workspace";
 import { chalanHead } from "@/lib/chalan-queries";
 import { amount, bn, dhakaDate } from "@/lib/chalan-schema";
-import { applyPaymentToEntries, computeDag, money, normalizeBuyerName, type DagRow } from "@/lib/dag";
+import {
+  applyPaymentToEntries,
+  computeDag,
+  money,
+  normalizeBuyerName,
+  type DagRow,
+} from "@/lib/dag";
 import { dagLinesOptions, dagOptions } from "@/lib/dag-queries";
-import { addPayment, deletePayment, getDag } from "@/lib/dag.functions";
+import { addPayment, deletePayment, getDag, saveNonrefundable } from "@/lib/dag.functions";
 
 type DagQueryData = Awaited<ReturnType<typeof getDag>>;
 
@@ -23,7 +29,8 @@ export const Route = createFileRoute("/_authenticated/dag")({
       ? { date: search["date"] }
       : {},
   loaderDeps: ({ search }) => ({ date: search.date }),
-  loader: ({ context, deps }) => context.queryClient.ensureQueryData(dagOptions(deps.date ?? dhakaDate())),
+  loader: ({ context, deps }) =>
+    context.queryClient.ensureQueryData(dagOptions(deps.date ?? dhakaDate())),
   head: () => chalanHead("দাগ", "পাইকারদের দৈনিক নতুন, পুরাতন, জমা ও অবশিষ্ট হিসাব।"),
   component: DagPage,
 });
@@ -46,23 +53,41 @@ function DagPage() {
     !!access?.permissions.some((p) => p.module === "dues" && (p.can_create || p.can_edit));
   const [query, setQuery] = useState("");
   const [hideZero, setHideZero] = useState(false);
-  const [open, setOpen] = useState<{ buyerId: string; view: "row" | "fresh" | "old"; from?: string; to?: string }>();
+  const [open, setOpen] = useState<{
+    buyerId: string;
+    view: "row" | "fresh" | "old";
+    from?: string;
+    to?: string;
+  }>();
   const active = data.buyers.filter((b) => b.active);
-  const { rows } = computeDag(active.map((b) => b.id), data.entries, date);
+  const { rows } = computeDag(
+    active.map((b) => b.id),
+    data.entries,
+    date,
+  );
   const nameOf = new Map(data.buyers.map((b) => [b.id, b.name]));
   const visible = rows.filter(
     (row) =>
-      (!hideZero || row.total !== 0 || row.paidToday !== 0) &&
+      (!hideZero ||
+        row.total !== 0 ||
+        row.paidToday !== 0 ||
+        (data.nonrefundable[row.buyerId] ?? 0) !== 0) &&
       normalizeBuyerName(nameOf.get(row.buyerId) ?? "").includes(normalizeBuyerName(query)),
   );
   const sum = (pick: (row: DagRow) => number) => visible.reduce((s, r) => s + pick(r), 0);
+  const nonrefundableOf = (buyerId: string) => data.nonrefundable[buyerId] ?? 0;
   const go = (next: string) => void navigate({ search: { date: next } });
   const selected = open && rows.find((r) => r.buyerId === open.buyerId);
 
   return (
     <Workspace title="দাগ">
       <div className="mt-6 flex flex-wrap items-center gap-2">
-        <Button variant="outline" size="icon" aria-label="আগের দিন" onClick={() => go(shift(date, -1))}>
+        <Button
+          variant="outline"
+          size="icon"
+          aria-label="আগের দিন"
+          onClick={() => go(shift(date, -1))}
+        >
           <ChevronLeft />
         </Button>
         <input
@@ -72,11 +97,18 @@ function DagPage() {
           value={date}
           onChange={(e) => e.target.value && go(e.target.value)}
         />
-        <Button variant="outline" size="icon" aria-label="পরের দিন" onClick={() => go(shift(date, 1))}>
+        <Button
+          variant="outline"
+          size="icon"
+          aria-label="পরের দিন"
+          onClick={() => go(shift(date, 1))}
+        >
           <ChevronRight />
         </Button>
         {date !== dhakaDate() && (
-          <Button variant="ghost" onClick={() => go(dhakaDate())}>আজ</Button>
+          <Button variant="ghost" onClick={() => go(dhakaDate())}>
+            আজ
+          </Button>
         )}
       </div>
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
@@ -103,12 +135,16 @@ function DagPage() {
           <Search className="absolute right-3 top-3 size-5 text-muted-foreground" />
         </label>
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={hideZero} onChange={(e) => setHideZero(e.target.checked)} />
+          <input
+            type="checkbox"
+            checked={hideZero}
+            onChange={(e) => setHideZero(e.target.checked)}
+          />
           শূন্য সারি লুকান
         </label>
       </div>
       <div className="mt-4 max-h-[70vh] overflow-auto rounded-lg border border-border">
-        <table className="w-full min-w-[800px] border-collapse text-sm">
+        <table className="w-full min-w-[920px] border-collapse text-sm">
           <thead className="sticky top-0 z-20 bg-muted">
             <tr>
               <th className="sticky left-0 z-30 bg-muted p-3 text-left">নাম</th>
@@ -117,6 +153,12 @@ function DagPage() {
               <th className="p-3 text-right">মোট</th>
               <th className="p-3 text-right">জমা</th>
               <th className="p-3 text-right">অবশিষ্ট</th>
+              <th
+                className="p-3 text-right"
+                title="খরচ হিসেবে আয় ব্যয়ের অফের কলামে যায়; অবশিষ্ট বদলায় না"
+              >
+                অফেরতযোগ্য
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -136,7 +178,9 @@ function DagPage() {
                     {nameOf.get(row.buyerId)}
                   </Link>
                   {row.paidToday > 0 && (
-                    <span className="ml-2 rounded-full bg-primary/15 px-2 py-0.5 text-xs text-primary">জমা</span>
+                    <span className="ml-2 rounded-full bg-primary/15 px-2 py-0.5 text-xs text-primary">
+                      জমা
+                    </span>
                   )}
                 </td>
                 <td className="p-1 text-right">
@@ -173,14 +217,36 @@ function DagPage() {
                 </td>
                 <td className="p-3 text-right font-semibold">{money(row.total)}</td>
                 <td className="p-2 text-right">
-                  {row.paidToday > 0 && <div className="mb-1 px-1 font-semibold">{money(row.paidToday)}</div>}
+                  {row.paidToday > 0 && (
+                    <div className="mb-1 px-1 font-semibold">{money(row.paidToday)}</div>
+                  )}
                   {canPay ? (
-                    <QuickPayment buyerId={row.buyerId} buyerName={nameOf.get(row.buyerId) ?? "পাইকার"} date={date} />
+                    <QuickPayment
+                      buyerId={row.buyerId}
+                      buyerName={nameOf.get(row.buyerId) ?? "পাইকার"}
+                      date={date}
+                    />
                   ) : (
                     !row.paidToday && ""
                   )}
                 </td>
                 <td className="p-3 text-right font-bold">{money(row.remaining)}</td>
+                <td className="p-2 text-right">
+                  {canPay ? (
+                    <NonrefundableCell
+                      buyerId={row.buyerId}
+                      buyerName={nameOf.get(row.buyerId) ?? "পাইকার"}
+                      date={date}
+                      saved={nonrefundableOf(row.buyerId)}
+                    />
+                  ) : nonrefundableOf(row.buyerId) ? (
+                    <span className="px-2 font-semibold">
+                      {money(nonrefundableOf(row.buyerId))}
+                    </span>
+                  ) : (
+                    <span className="px-2 text-muted-foreground">—</span>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -192,6 +258,7 @@ function DagPage() {
               <td className="p-3 text-right">{money(sum((r) => r.total))}</td>
               <td className="p-3 text-right">{money(sum((r) => r.paidToday))}</td>
               <td className="p-3 text-right">{money(sum((r) => r.remaining))}</td>
+              <td className="p-3 text-right">{money(sum((r) => nonrefundableOf(r.buyerId)))}</td>
             </tr>
           </tfoot>
         </table>
@@ -228,7 +295,15 @@ function DagPage() {
   );
 }
 
-function QuickPayment({ buyerId, buyerName, date }: { buyerId: string; buyerName: string; date: string }) {
+function QuickPayment({
+  buyerId,
+  buyerName,
+  date,
+}: {
+  buyerId: string;
+  buyerName: string;
+  date: string;
+}) {
   const add = useServerFn(addPayment);
   const cache = useQueryClient();
   const [value, setValue] = useState("");
@@ -280,7 +355,11 @@ function QuickPayment({ buyerId, buyerName, date }: { buyerId: string; buyerName
   }
 
   return (
-    <form onSubmit={submit} onClick={(event) => event.stopPropagation()} className="flex min-w-[190px] items-center justify-end gap-1">
+    <form
+      onSubmit={submit}
+      onClick={(event) => event.stopPropagation()}
+      className="flex min-w-[190px] items-center justify-end gap-1"
+    >
       <input
         className="simple-input h-9 min-h-9 w-24 min-w-0 px-2 py-1 text-right"
         inputMode="decimal"
@@ -290,10 +369,108 @@ function QuickPayment({ buyerId, buyerName, date }: { buyerId: string; buyerName
         onChange={(event) => setValue(event.target.value)}
         disabled={busy}
       />
-      <Button type="submit" size="sm" className="h-9 shrink-0 px-3" disabled={busy} aria-label={`${buyerName}-এর জমা যোগ করুন`}>
+      <Button
+        type="submit"
+        size="sm"
+        className="h-9 shrink-0 px-3"
+        disabled={busy}
+        aria-label={`${buyerName}-এর জমা যোগ করুন`}
+      >
         {busy ? "হচ্ছে…" : "জমা"}
       </Button>
     </form>
+  );
+}
+
+/** অফেরতযোগ্য for one buyer on one day: saved when the box loses focus or on Enter; empty clears it. */
+function NonrefundableCell({
+  buyerId,
+  buyerName,
+  date,
+  saved,
+}: {
+  buyerId: string;
+  buyerName: string;
+  date: string;
+  saved: number;
+}) {
+  const save = useServerFn(saveNonrefundable);
+  const cache = useQueryClient();
+  const shown = saved ? String(saved) : "";
+  const display = saved ? money(saved) : "";
+  const [value, setValue] = useState(shown);
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const cancelled = useRef(false);
+
+  async function commit() {
+    setEditing(false);
+    if (cancelled.current) {
+      cancelled.current = false;
+      setValue(shown);
+      return;
+    }
+    const next = value.trim() === "" ? 0 : amount(value);
+    if (!Number.isFinite(next) || next < 0) {
+      toast.error("সঠিক টাকার অঙ্ক দিন");
+      setValue(shown);
+      return;
+    }
+    if (next === saved) {
+      setValue(shown);
+      return;
+    }
+    setBusy(true);
+    const key = dagOptions(date).queryKey;
+    const previous = cache.getQueryData<DagQueryData>(key);
+    cache.setQueryData<DagQueryData>(key, (current) =>
+      current
+        ? { ...current, nonrefundable: { ...current.nonrefundable, [buyerId]: next } }
+        : current,
+    );
+    try {
+      await save({ data: { buyerId, date, amount: next } });
+      setValue(next ? String(next) : "");
+      await Promise.all([
+        cache.invalidateQueries({ queryKey: ["dag", date] }),
+        cache.invalidateQueries({ queryKey: ["expenses"] }),
+        cache.invalidateQueries({ queryKey: ["expense-year"] }),
+        cache.invalidateQueries({ queryKey: ["dashboard"], refetchType: "none" }),
+      ]);
+    } catch (err) {
+      cache.setQueryData(key, previous);
+      setValue(shown);
+      toast.error(err instanceof Error ? err.message : "অফেরতযোগ্য সংরক্ষণ করা যায়নি");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="ml-auto w-32" onClick={(event) => event.stopPropagation()}>
+      <input
+        className="simple-input h-9 min-h-9 min-w-0 px-2 py-1 text-right"
+        inputMode="decimal"
+        aria-label={`${buyerName}-এর অফেরতযোগ্য`}
+        placeholder="টাকা"
+        value={editing || busy ? value : display}
+        disabled={busy}
+        onClick={(event) => event.stopPropagation()}
+        onFocus={() => {
+          setValue(shown);
+          setEditing(true);
+        }}
+        onChange={(event) => setValue(event.target.value)}
+        onBlur={() => void commit()}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") event.currentTarget.blur();
+          if (event.key === "Escape") {
+            cancelled.current = true;
+            event.currentTarget.blur();
+          }
+        }}
+      />
+    </div>
   );
 }
 
@@ -302,16 +479,26 @@ function FreshLines({ buyerId, from, to }: { buyerId: string; from: string; to: 
   if (isPending) return <p className="p-4">লোড হচ্ছে…</p>;
   return (
     <div className="overflow-x-auto p-4">
-      <p className="mb-4 text-sm text-muted-foreground">দর বা নতুন হিসাব বদলাতে চালান খুলে সম্পাদনা করুন।</p>
+      <p className="mb-4 text-sm text-muted-foreground">
+        দর বা নতুন হিসাব বদলাতে চালান খুলে সম্পাদনা করুন।
+      </p>
       <table className="data-table min-w-[560px]">
         <thead>
-          <tr>{["চালান", "বিক্রেতা", "মাছ", "ওজন", "দর", "টাকা"].map((l) => <th key={l}>{l}</th>)}</tr>
+          <tr>
+            {["চালান", "বিক্রেতা", "মাছ", "ওজন", "দর", "টাকা"].map((l) => (
+              <th key={l}>{l}</th>
+            ))}
+          </tr>
         </thead>
         <tbody>
           {(data ?? []).map((line, i) => (
             <tr key={`${line.chalan_id}-${i}`}>
               <td>
-                <Link to="/chalans/$id" params={{ id: line.chalan_id }} className="font-semibold text-primary underline">
+                <Link
+                  to="/chalans/$id"
+                  params={{ id: line.chalan_id }}
+                  className="font-semibold text-primary underline"
+                >
                   {line.number === null ? "খুলুন" : bn(line.number)}
                 </Link>
               </td>
@@ -416,7 +603,9 @@ function RowDetail({
   }
   const lines: Array<[string, number]> = [
     ["নতুন", row.fresh],
-    ...Object.entries(row.old).sort().map(([d, v]): [string, number] => [`পুরাতন ${short(d)}`, v]),
+    ...Object.entries(row.old)
+      .sort()
+      .map(([d, v]): [string, number] => [`পুরাতন ${short(d)}`, v]),
     ...(row.credit ? [["আগের অগ্রিম জমা", -row.credit] as [string, number]] : []),
     ["মোট", row.total],
     ["জমা", row.paidToday],
@@ -425,7 +614,9 @@ function RowDetail({
   return (
     <div className="space-y-4 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="text-sm text-muted-foreground">{buyer.address || "ঠিকানা দেওয়া হয়নি"}</span>
+        <span className="text-sm text-muted-foreground">
+          {buyer.address || "ঠিকানা দেওয়া হয়নি"}
+        </span>
         <BuyerDetailsEditor buyer={buyer} />
       </div>
       <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2">
@@ -439,14 +630,25 @@ function RowDetail({
       {payments.length > 0 && (
         <ul className="space-y-2">
           {payments.map((p) => (
-            <li key={p.id} className="flex items-center justify-between rounded-md border border-border p-2">
-              <span>৳ {money(p.amount)} {p.note && <span className="text-muted-foreground">— {p.note}</span>}</span>
+            <li
+              key={p.id}
+              className="flex items-center justify-between rounded-md border border-border p-2"
+            >
+              <span>
+                ৳ {money(p.amount)}{" "}
+                {p.note && <span className="text-muted-foreground">— {p.note}</span>}
+              </span>
               <span className="flex shrink-0 items-center">
                 <PaymentEditor payment={{ ...p, date }} />
                 {isAdmin && (
-                <Button variant="ghost" size="icon" aria-label="জমা মুছুন" onClick={() => void del(p.id)}>
-                  <Trash2 />
-                </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="জমা মুছুন"
+                    onClick={() => void del(p.id)}
+                  >
+                    <Trash2 />
+                  </Button>
                 )}
               </span>
             </li>
@@ -455,9 +657,25 @@ function RowDetail({
       )}
       {canPay && (
         <form onSubmit={submit} className="grid gap-3 sm:grid-cols-[1fr_2fr_auto]">
-          <input className="simple-input" inputMode="decimal" aria-label="জমার টাকা" placeholder="জমার টাকা" value={value} onChange={(e) => setValue(e.target.value)} />
-          <input className="simple-input" aria-label="নোট" placeholder="নোট (ঐচ্ছিক)" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
-          <Button type="submit" disabled={busy}>{busy ? "যোগ হচ্ছে…" : "জমা যোগ"}</Button>
+          <input
+            className="simple-input"
+            inputMode="decimal"
+            aria-label="জমার টাকা"
+            placeholder="জমার টাকা"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+          />
+          <input
+            className="simple-input"
+            aria-label="নোট"
+            placeholder="নোট (ঐচ্ছিক)"
+            maxLength={200}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+          <Button type="submit" disabled={busy}>
+            {busy ? "যোগ হচ্ছে…" : "জমা যোগ"}
+          </Button>
         </form>
       )}
     </div>
