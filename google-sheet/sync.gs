@@ -2,7 +2,7 @@
  * ডাঃ সনেট মাছের আড়ৎ — ওয়েবসাইট থেকে গুগল শিটে একমুখী কপি।
  * শিটে কিছু লিখবেন না; প্রতি সিঙ্কে ওয়েবসাইটের তথ্য দিয়ে সারিগুলো আপডেট হয়।
  * সেটআপ: README.md দেখুন (Script Properties-এ SYNC_TOKEN দিন, তারপর মেনু থেকে
- * "প্রতি ১৫ মিনিটে চালু করুন")।
+ * "প্রতি ১ মিনিটে চালু করুন")।
  */
 var SYNC_URL = "https://drsonetmacherarot.site/api/sheet-sync";
 var BATCH = 1000;
@@ -12,17 +12,17 @@ function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu("আড়ৎ সিঙ্ক")
     .addItem("এখনই সিঙ্ক", "syncNow")
-    .addItem("প্রতি ১৫ মিনিটে চালু করুন", "installTrigger")
+    .addItem("প্রতি ১ মিনিটে চালু করুন", "installTrigger")
     .addItem("সব নতুন করে আনুন", "resyncAll")
     .addToUi();
 }
 
-/** Runs syncNow every 15 minutes (replaces an earlier schedule). */
+/** Runs syncNow every minute (replaces an earlier schedule). */
 function installTrigger() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (t.getHandlerFunction() === "syncNow") ScriptApp.deleteTrigger(t);
   });
-  ScriptApp.newTrigger("syncNow").timeBased().everyMinutes(15).create();
+  ScriptApp.newTrigger("syncNow").timeBased().everyMinutes(1).create();
   syncNow();
 }
 
