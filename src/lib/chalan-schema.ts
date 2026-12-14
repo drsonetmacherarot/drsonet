@@ -16,8 +16,9 @@ export const chalanSchema = z.object({
   number: z
     .number()
     .int("চালান নং পূর্ণ সংখ্যা দিন")
-    .min(1, "চালান নং ১ থেকে ১০,০০০ দিন")
-    .max(10000, "চালান নং ১ থেকে ১০,০০০ দিন")
+    .min(1, "চালান নং ১ বা তার বেশি দিন")
+    // No upper limit beyond the database integer column.
+    .max(2147483647, "চালান নং অনেক বড়")
     .nullable()
     .optional(),
   date: z.iso.date(),
@@ -48,7 +49,8 @@ export function chalanTotals(
   const gross = data.items.reduce((sum, row) => sum + lineAmount(row).total, 0);
   // Round up to the next 10 taka (25 → 30).
   const perMaund = Math.ceil(Number(((weight / KG_PER_MAUND) * PER_MAUND_FEE).toFixed(8)) / 10) * 10;
-  const commission = Math.floor(Number(((gross * data.commission_rate) / 100).toFixed(8)));
+  // আড়ৎ is always a round figure: up to the next 10 taka (231 → 240).
+  const commission = Math.ceil(Number(((gross * data.commission_rate) / 100).toFixed(8)) / 10) * 10;
   const suit = data.suit ?? 0;
   const charges = { association: ASSOCIATION_FEE, tax: data.tax_override ?? perMaund, labor: data.labor_override ?? perMaund, commission, suit };
   const expenses = charges.association + charges.tax + charges.labor + charges.commission + suit;

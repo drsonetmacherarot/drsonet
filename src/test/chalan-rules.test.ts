@@ -38,6 +38,14 @@ describe("চালানের হিসাব", () => {
     expect(
       chalanTotals({ items: [{ buyer: "", fish: "তে", kg: 50, fraction: 0, rate: 100 }], commission_rate: 4 }),
     ).toMatchObject({ tax: 30, labor: 30 }));
+  it("commission rounds up to the next 10 taka (231 → 240, 260 stays 260)", () => {
+    const commission = (rate: number) =>
+      chalanTotals({ items: [{ buyer: "", fish: "তে", kg: 1, fraction: 0, rate }], commission_rate: 4 }).commission;
+    expect(commission(5775)).toBe(240); // 4% of 5775 = 231
+    expect(commission(6500)).toBe(260); // exactly 260
+    expect(commission(6503)).toBe(270); // 260.12
+    expect(commission(25)).toBe(10); // 1 taka
+  });
   it("commission rate is editable", () =>
     expect(
       chalanTotals({
@@ -76,13 +84,17 @@ describe("editable chalan number", () => {
     items: [{ buyer: "", fish: "তে", kg: 40, fraction: 0, rate: 100 }],
     commission_rate: 4,
   };
-  it("accepts a whole number from 1 to 10,000 or empty (null)", () => {
+  it("accepts any whole number from 1 upward, or empty (null)", () => {
     expect(chalanSchema.safeParse({ ...base, number: 57 }).success).toBe(true);
     expect(chalanSchema.safeParse({ ...base, number: null }).success).toBe(true);
     expect(chalanSchema.safeParse(base).success).toBe(true);
   });
-  it("rejects zero, fractions and numbers above 10,000", () => {
-    for (const number of [0, 1.5, 10001])
+  it("has no 10,000 limit", () => {
+    for (const number of [10000, 10001, 250000])
+      expect(chalanSchema.safeParse({ ...base, number }).success).toBe(true);
+  });
+  it("rejects zero, negative numbers and fractions", () => {
+    for (const number of [0, -1, 1.5])
       expect(chalanSchema.safeParse({ ...base, number }).success).toBe(false);
   });
 });
