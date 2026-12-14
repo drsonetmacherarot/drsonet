@@ -169,7 +169,7 @@ function DagPage() {
               <th className="p-3 text-right">অবশিষ্ট</th>
               <th
                 className="p-3 text-right"
-                title="খরচ হিসেবে আয় ব্যয়ের অফের কলামে যায়; অবশিষ্ট বদলায় না"
+                title="নতুন থেকে বিয়োগ হয় এবং আয় ব্যয়ের অফের কলামে যায়"
               >
                 অফেরতযোগ্য
               </th>
@@ -459,7 +459,8 @@ function NonrefundableCell({
       await save({ data: { buyerId, date, amount: next } });
       setValue(next ? String(next) : "");
       await Promise.all([
-        cache.invalidateQueries({ queryKey: ["dag", date] }),
+        cache.invalidateQueries({ queryKey: ["dag"] }),
+        cache.invalidateQueries({ queryKey: ["buyers", buyerId] }),
         cache.invalidateQueries({ queryKey: ["expenses"] }),
         cache.invalidateQueries({ queryKey: ["expense-year"] }),
         cache.invalidateQueries({ queryKey: ["dashboard"], refetchType: "none" }),

@@ -281,6 +281,13 @@
       "when": 1797400000000,
       "tag": "0039_advances_permission",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797400001000,
+      "tag": "0040_nonrefundable_reduces_dues",
+      "breakpoints": true
     }
   ]
 }

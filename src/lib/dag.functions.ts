@@ -24,12 +24,12 @@ export const getDag = createServerFn({ method: "GET" })
       buyers: buyers.data,
       entries: entries.data.map((e) => ({ ...e, charge: Number(e.charge), paid: Number(e.paid) })),
       payments: payments.data.map((p) => ({ ...p, amount: Number(p.amount) })),
-      /** অফেরতযোগ্য per buyer for this date: an expense only, never part of অবশিষ্ট. */
+      /** অফেরতযোগ্য per buyer for this date (already subtracted from নতুন by dag_entries; also আয় ব্যয় অফের). */
       nonrefundable: Object.fromEntries(nonrefundable.data.map((n) => [n.buyer_id, Number(n.amount)])) as Record<string, number>,
     };
   });
 
-/** Sets a buyer's অফেরতযোগ্য for a day (0 clears it). Feeds আয় ব্যয় অফের; does not touch the buyer's dues. */
+/** Sets a buyer's অফেরতযোগ্য for a day (0 clears it). Subtracted from that day's নতুন (the buyer's dues) and fed to আয় ব্যয় অফের. */
 export const saveNonrefundable = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(

@@ -25,7 +25,9 @@ export function computeDag(buyerIds: string[], entries: DagEntry[], date: string
     const dues: Array<{ date: string; amount: number }> = [];
     let credit = 0;
     for (const entry of mine.filter((e) => e.entry_date < date)) {
+      // A negative charge (অফেরতযোগ্য larger than that day's sales) settles older dues like a payment.
       if (entry.charge > 0) dues.push({ date: entry.entry_date, amount: Number(entry.charge) });
+      else credit -= Number(entry.charge);
       credit += Number(entry.paid);
       for (const due of dues) {
         const used = Math.min(due.amount, credit);

@@ -77,8 +77,16 @@ export const getBuyer = createServerFn({ method: "GET" })
       .select("id,date,amount,note")
       .eq("buyer_id", data.id)
       .order("date", { ascending: false });
+    // দাগ অফেরতযোগ্য comes off the buyer's dues like a payment.
+    const nonrefundable = await context.supabase
+      .from("buyer_nonrefundable")
+      .select("id,date,amount")
+      .eq("buyer_id", data.id)
+      .gt("amount", 0)
+      .order("date", { ascending: false });
     return {
       payments: (payments.data ?? []).map((p) => ({ ...p, amount: Number(p.amount) })),
+      nonrefundable: (nonrefundable.data ?? []).map((n) => ({ ...n, amount: Number(n.amount) })),
       buyer: buyerResult.data,
       entries: buyerChalanEntries(buyerResult.data.name, chalanResult.data ?? []),
     };

@@ -24,10 +24,10 @@ export const Route = createFileRoute("/_authenticated/dues_/$id")({
 function BuyerLedger() {
   const { id } = Route.useParams();
   const { data } = useSuspenseQuery(buyerOptions(id));
-  const { buyer, entries, payments } = data;
+  const { buyer, entries, payments, nonrefundable } = data;
   type LedgerRow = {
     date: string;
-    kind: "line" | "pay";
+    kind: "line" | "pay" | "nonref";
     amount: number;
     label: string;
     payment?: { id: string; date: string; amount: number; note: string };
@@ -35,6 +35,7 @@ function BuyerLedger() {
   const ledger: LedgerRow[] = [
     ...entries.map((e) => ({ date: e.date, kind: "line" as const, amount: e.exact, label: `${e.fish} — ${e.supplier_name}` })),
     ...payments.map((p) => ({ date: p.date, kind: "pay" as const, amount: -p.amount, label: p.note || "জমা", payment: p })),
+    ...nonrefundable.map((n) => ({ date: n.date, kind: "nonref" as const, amount: -n.amount, label: "অফেরতযোগ্য (দাগ)" })),
   ];
   ledger.sort((a, b) => a.date.localeCompare(b.date) || (a.kind === "line" ? -1 : 1));
   let running = 0;
