@@ -4,7 +4,9 @@ import { ADVANCE_DAY_FIELDS, calculateAdvanceDay, parseAdvanceAmount } from "@/l
 import type { AdvanceDayField, AdvanceDayValues } from "@/lib/advance";
 import { bn } from "@/lib/chalan-schema";
 import { cashWithCollections } from "@/lib/chalan-cash";
+import { Printer } from "lucide-react";
 import { Button } from "./ui/button";
+import { printPage } from "@/lib/android-bridge";
 
 type Entry = { field: string; amount: number };
 
@@ -34,7 +36,15 @@ function DayInput({ field, label, value, onChange, onCommit }: DayInputProps) {
   );
 }
 
-function CalculatedRow({ label, value, strong = false }: { label: string; value: number; strong?: boolean }) {
+function CalculatedRow({
+  label,
+  value,
+  strong = false,
+}: {
+  label: string;
+  value: number;
+  strong?: boolean;
+}) {
   return (
     <div
       className={`flex items-center justify-between gap-4 border-t border-dashed py-3 ${strong ? "text-lg font-bold text-primary" : "font-semibold"}`}
@@ -45,6 +55,16 @@ function CalculatedRow({ label, value, strong = false }: { label: string; value:
   );
 }
 
+/** Prints only the পুরো দিনের হিসাব section (see `body.print-day-only` in styles.css). */
+function printDayClosing() {
+  document.body.classList.add("print-day-only");
+  const done = () => document.body.classList.remove("print-day-only");
+  window.addEventListener("afterprint", done, { once: true });
+  // The Android app prints in the background and sends no afterprint.
+  window.setTimeout(done, 60000);
+  printPage("পুরো দিনের হিসাব");
+}
+
 export function AdvanceDayClosing({
   entries,
   onSave,
@@ -52,7 +72,12 @@ export function AdvanceDayClosing({
   cashAdditions,
   cashAdditionsTotal,
   onAddCash,
+  date,
+  onDateChange,
 }: {
+  /** The day shown; changing it loads that day's পুরো দিনের হিসাব. */
+  date?: string;
+  onDateChange?: (date: string) => void;
   entries: Entry[];
   onSave: (field: AdvanceDayField, amount: number) => void;
   chalanCash?: number;
@@ -60,11 +85,14 @@ export function AdvanceDayClosing({
   cashAdditionsTotal: number;
   onAddCash: (amount: number) => Promise<unknown>;
 }) {
-  const stored = Object.fromEntries(entries.map((entry) => [entry.field, entry.amount])) as Partial<AdvanceDayValues>;
+  const stored = Object.fromEntries(
+    entries.map((entry) => [entry.field, entry.amount]),
+  ) as Partial<AdvanceDayValues>;
   const [drafts, setDrafts] = useState<Partial<Record<AdvanceDayField, string>>>({});
   const [newCash, setNewCash] = useState("");
   const [adding, setAdding] = useState(false);
-  const rawValue = (field: AdvanceDayField) => drafts[field] ?? (stored[field] ? String(stored[field]) : "");
+  const rawValue = (field: AdvanceDayField) =>
+    drafts[field] ?? (stored[field] ? String(stored[field]) : "");
   const values = Object.fromEntries(
     ADVANCE_DAY_FIELDS.map(([field]) => [field, parseAdvanceAmount(rawValue(field)) ?? 0]),
   ) as AdvanceDayValues;
@@ -87,7 +115,8 @@ export function AdvanceDayClosing({
     }
   }
 
-  const change = (field: AdvanceDayField, value: string) => setDrafts((current) => ({ ...current, [field]: value }));
+  const change = (field: AdvanceDayField, value: string) =>
+    setDrafts((current) => ({ ...current, [field]: value }));
   const commit = (field: AdvanceDayField, raw: string) => {
     const value = parseAdvanceAmount(raw);
     if (value === null) return void toast.error("সঠিক অঙ্ক দিন");
@@ -99,7 +128,8 @@ export function AdvanceDayClosing({
     return (
       <div className="flex flex-wrap items-center justify-between gap-2 py-2">
         <label className="font-medium" htmlFor={`day-${field}`}>
-          {label} {note && <span className="text-xs font-normal text-muted-foreground">({note})</span>}
+          {label}{" "}
+          {note && <span className="text-xs font-normal text-muted-foreground">({note})</span>}
         </label>
         <div className="flex items-center gap-2">
           <span className="text-muted-foreground">৳</span>
@@ -112,12 +142,42 @@ export function AdvanceDayClosing({
 
   return (
     <section
+      id="day-closing"
       aria-labelledby="day-closing-title"
       className="mt-8 max-w-2xl rounded-xl border bg-card p-4 shadow-sm sm:p-6"
     >
-      <h2 id="day-closing-title" className="text-xl font-bold text-primary">
-        পুরো দিনের হিসাব
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="day-closing-title" className="text-xl font-bold text-primary">
+          পুরো দিনের হিসাব
+          {date && (
+            <span className="block text-base font-semibold text-foreground">
+              {new Date(`${date}T00:00:00`).toLocaleDateString("bn-BD", {
+                weekday: "long",
+                day: "numeric",
+                month: "long",
+                year: "numeric",
+              })}
+            </span>
+          )}
+        </h2>
+        {date && onDateChange && (
+          <div className="print-hidden flex items-center gap-2">
+            <div className="w-44">
+              <input
+                type="date"
+                aria-label="পুরো দিনের হিসাবের তারিখ"
+                className="simple-input"
+                value={date}
+                onChange={(event) => event.target.value && onDateChange(event.target.value)}
+              />
+            </div>
+            <Button type="button" variant="outline" onClick={printDayClosing}>
+              <Printer />
+              প্রিন্ট
+            </Button>
+          </div>
+        )}
+      </div>
 
       <div className="mt-4">
         {manualRow("opening_cash")}
@@ -143,7 +203,7 @@ export function AdvanceDayClosing({
             {manualRow("water")}
           </div>
           <form
-            className="mt-4 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]"
+            className="print-hidden mt-4 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]"
             onSubmit={(event) => {
               event.preventDefault();
               if (!adding) void addCash();
@@ -166,7 +226,9 @@ export function AdvanceDayClosing({
 
           {cashAdditions.length > 0 && (
             <>
-              <p className="mt-3 text-xs text-muted-foreground">সাম্প্রতিক যোগ (সর্বশেষ ২০টি; মোটে সব যোগ আছে)</p>
+              <p className="mt-3 text-xs text-muted-foreground">
+                সাম্প্রতিক যোগ (সর্বশেষ ২০টি; মোটে সব যোগ আছে)
+              </p>
               <ul aria-label="যোগ করা হাতে ক্যাশ" className="mt-2 flex flex-wrap gap-2 text-sm">
                 {cashAdditions.map((addition) => (
                   <li key={addition.id} className="rounded-full bg-secondary px-3 py-1">

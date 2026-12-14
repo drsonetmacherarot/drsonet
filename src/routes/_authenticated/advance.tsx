@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { queryOptions, useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
+import { startTransition, useState } from "react";
 import { toast } from "sonner";
 import { Workspace } from "@/components/workspace";
 import { AdvanceDayClosing } from "@/components/advance-day-closing";
@@ -53,6 +53,8 @@ function Advance() {
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "দিনের হিসাব সংরক্ষণ হয়নি"),
   });
+  // Keep the page on screen while another day's data loads (no jump back to the top).
+  const changeDate = (next: string) => startTransition(() => setDate(next));
   const d = new Date(`${date}T00:00:00`);
   const heading = `${d.toLocaleDateString("bn-BD", { weekday: "long" })}, ${d.toLocaleDateString("bn-BD")}`;
 
@@ -65,7 +67,7 @@ function Advance() {
           aria-label="তারিখ"
           className="simple-input w-auto sm:w-48"
           value={date}
-          onChange={(e) => e.target.value && setDate(e.target.value)}
+          onChange={(e) => e.target.value && changeDate(e.target.value)}
         />
       </div>
       <AdvanceSupplierSheet
@@ -81,6 +83,8 @@ function Advance() {
       />
       <AdvanceDayClosing
         key={date}
+        date={date}
+        onDateChange={changeDate}
         entries={data.day}
         chalanCash={data.chalanCash}
         cashAdditions={data.cashAdditions}

@@ -902,3 +902,25 @@ table[data-no-stack] td {
     margin-left: 0 !important;
   }
 }
+/* "প্রিন্ট" on পুরো দিনের হিসাব prints that section alone. */
+@media print {
+  body.print-day-only * {
+    visibility: hidden;
+  }
+  body.print-day-only #day-closing,
+  body.print-day-only #day-closing * {
+    visibility: visible;
+  }
+  body.print-day-only #day-closing {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    max-width: none;
+    border: 0;
+    box-shadow: none;
+  }
+  body.print-day-only #day-closing .print-hidden {
+    display: none !important;
+  }
+}
