@@ -25,6 +25,7 @@ import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedSupplierLedgerRouteImport } from './routes/_authenticated/supplier-ledger'
 import { Route as AuthenticatedSuppliersRouteImport } from './routes/_authenticated/suppliers'
 import { Route as AuthenticatedUsersRouteImport } from './routes/_authenticated/users'
+import { Route as ApiSheetSyncRouteImport } from './routes/api/sheet-sync'
 import { Route as AuthenticatedChalansIdRouteImport } from './routes/_authenticated/chalans_.$id'
 import { Route as AuthenticatedChalansNewRouteImport } from './routes/_authenticated/chalans_.new'
 import { Route as AuthenticatedDuesIdRouteImport } from './routes/_authenticated/dues_.$id'
@@ -111,6 +112,11 @@ const AuthenticatedUsersRoute = AuthenticatedUsersRouteImport.update({
   path: '/users',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const ApiSheetSyncRoute = ApiSheetSyncRouteImport.update({
+  id: '/api/sheet-sync',
+  path: '/api/sheet-sync',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthenticatedChalansIdRoute = AuthenticatedChalansIdRouteImport.update({
   id: '/chalans_/$id',
   path: '/chalans/$id',
@@ -149,6 +155,7 @@ export interface FileRoutesByFullPath {
   '/supplier-ledger': typeof AuthenticatedSupplierLedgerRoute
   '/suppliers': typeof AuthenticatedSuppliersRoute
   '/users': typeof AuthenticatedUsersRoute
+  '/api/sheet-sync': typeof ApiSheetSyncRoute
   '/chalans/$id': typeof AuthenticatedChalansIdRoute
   '/chalans/new': typeof AuthenticatedChalansNewRoute
   '/dues/$id': typeof AuthenticatedDuesIdRoute
@@ -170,6 +177,7 @@ export interface FileRoutesByTo {
   '/supplier-ledger': typeof AuthenticatedSupplierLedgerRoute
   '/suppliers': typeof AuthenticatedSuppliersRoute
   '/users': typeof AuthenticatedUsersRoute
+  '/api/sheet-sync': typeof ApiSheetSyncRoute
   '/chalans/$id': typeof AuthenticatedChalansIdRoute
   '/chalans/new': typeof AuthenticatedChalansNewRoute
   '/dues/$id': typeof AuthenticatedDuesIdRoute
@@ -193,6 +201,7 @@ export interface FileRoutesById {
   '/_authenticated/supplier-ledger': typeof AuthenticatedSupplierLedgerRoute
   '/_authenticated/suppliers': typeof AuthenticatedSuppliersRoute
   '/_authenticated/users': typeof AuthenticatedUsersRoute
+  '/api/sheet-sync': typeof ApiSheetSyncRoute
   '/_authenticated/chalans_/$id': typeof AuthenticatedChalansIdRoute
   '/_authenticated/chalans_/new': typeof AuthenticatedChalansNewRoute
   '/_authenticated/dues_/$id': typeof AuthenticatedDuesIdRoute
@@ -216,6 +225,7 @@ export interface FileRouteTypes {
     | '/supplier-ledger'
     | '/suppliers'
     | '/users'
+    | '/api/sheet-sync'
     | '/chalans/$id'
     | '/chalans/new'
     | '/dues/$id'
@@ -237,6 +247,7 @@ export interface FileRouteTypes {
     | '/supplier-ledger'
     | '/suppliers'
     | '/users'
+    | '/api/sheet-sync'
     | '/chalans/$id'
     | '/chalans/new'
     | '/dues/$id'
@@ -259,6 +270,7 @@ export interface FileRouteTypes {
     | '/_authenticated/supplier-ledger'
     | '/_authenticated/suppliers'
     | '/_authenticated/users'
+    | '/api/sheet-sync'
     | '/_authenticated/chalans_/$id'
     | '/_authenticated/chalans_/new'
     | '/_authenticated/dues_/$id'
@@ -270,6 +282,7 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
   SetupRoute: typeof SetupRoute
+  ApiSheetSyncRoute: typeof ApiSheetSyncRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -386,6 +399,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedUsersRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/sheet-sync': {
+      id: '/api/sheet-sync'
+      path: '/api/sheet-sync'
+      fullPath: '/api/sheet-sync'
+      preLoaderRoute: typeof ApiSheetSyncRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated/chalans_/$id': {
       id: '/_authenticated/chalans_/$id'
       path: '/chalans/$id'
@@ -463,6 +483,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
   SetupRoute: SetupRoute,
+  ApiSheetSyncRoute: ApiSheetSyncRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

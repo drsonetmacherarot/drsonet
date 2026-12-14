@@ -39,6 +39,17 @@
 - Older note: the advance sheet stores amounts in advance_entries (date, supplier, field); the separate daily closing account is stored in advance_day_entries (date, field) and its subtotals/final cash are calculated by src/lib/advance.ts. Any active user can view/add/edit both (admin-only delete) — field lists and closing formula are in src/lib/advance.ts.
 - The owner dashboard uses admin-only owner_dashboard_summary() + owner_dashboard_advance_summary(): chalan expenses are income (never expense); advance cash/old/advance collections are income and advance paid/debt/purchase/misc are expenses. Daily values are Dhaka-today, overall all-time. Weight shows kg and মণ (40 kg). Chalan, manual-expense and advance writes invalidate its query.
 
+## Google Sheet copy (google-sheet/)
+
+- One-way DB → owner's Google Sheet. `google-sheet/sync.gs` (Apps Script) POSTs to
+  `/api/sheet-sync` with `Authorization: Bearer <SHEET_SYNC_TOKEN>` (Cloudflare Secret; never in code).
+- Migration 0042 adds `sheet_seq`/`sheet_changed_at` + `aa_sheet_track*` triggers to the 11 business
+  tables and `sheet_deletions`; `sheet_changes`/`sheet_deleted` RPCs are service_role only.
+- Business data stays in the DB (balances need full history). `activity_log` rows older than 30 days
+  are deleted only after the Sheet acks them into the "কার্যক্রম আর্কাইভ" tab.
+- New business table → add it to the 0042 table list (new migration), `SHEET_TABLES` and the
+  `sheet_changes` whitelist.
+
 ## Android app (android/)
 - WebView wrapper around the site; built into an APK by `.github/workflows/android.yml` (no Android SDK in the cloud dev container; GitHub runners have it). The site URL lives in `android/gradle.properties` (`appUrl`); the build refuses the `CHANGE-ME` placeholder.
 - Native bridge `window.DrsonetAndroid` (savePdf, printPdf, printPage) is used through `src/lib/android-bridge.ts`: chalan download/print and the ledger print buttons call it when present, else the browser path. Keep the method names in sync with `AppBridge.kt`.

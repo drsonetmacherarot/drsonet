@@ -84,6 +84,10 @@ function Activity() {
             {date ? "এই দিনের" : "সর্বশেষ"} {bn(rows.length)}টি কার্যক্রম
             {rows.length >= 500 && " (সর্বোচ্চ ৫০০টি দেখানো হয়; তারিখ বেছে নিন)"}
           </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            গুগল শিট সিঙ্ক চালু থাকলে ৩০ দিনের পুরনো কার্যক্রম শিটের "কার্যক্রম আর্কাইভ" ট্যাবে চলে
+            যায় এবং এখান থেকে মুছে যায়।
+          </p>
           {isLoading ? (
             <LoaderCircle className="mt-6 animate-spin" />
           ) : error ? (
