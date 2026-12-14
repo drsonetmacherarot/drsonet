@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AdvanceSupplierSheet } from "@/components/advance-supplier-sheet";
 
-describe("বিক্রেতাদের হিসাব table", () => {
+describe("বিক্রেতাদের হিসাব sheet", () => {
   it("lets বক্সিস be added repeatedly and saves typed amounts", async () => {
     const onSave = vi.fn().mockResolvedValue({ ok: true });
     render(
@@ -44,17 +44,14 @@ describe("বিক্রেতাদের হিসাব table", () => {
         onAddEntry={onAddEntry}
       />,
     );
-    const heads = [...container.querySelectorAll("thead tr:first-child th")].map(
-      (th) => th.textContent,
-    );
-    expect(heads.slice(0, 2)).toEqual(["অগ্রিম প্রদান", "অগ্রিম আদায়"]);
-    expect(heads).not.toContain("পুর্বের জের আদায়");
-    for (const h of ["আজকের নগদ", "O/P", "A/V"]) expect(heads).not.toContain(h);
-    // One row for the day plus the মোট row; অগ্রিম প্রদান total includes every ইনপুট line.
-    const body = container.querySelectorAll("tbody tr");
-    expect(body).toHaveLength(2);
-    expect(body[1]!.textContent).toContain("মোট");
-    expect(body[1]!.querySelector("td")!.textContent).toContain("১০,০০০");
+    // অগ্রিম প্রদান and অগ্রিম আদায় come first, then বিবিধ, top to bottom (no wide table).
+    const heads = [...container.querySelectorAll("h3")].map((h) => h.textContent);
+    expect(heads).toEqual(["অগ্রিম প্রদান", "অগ্রিম আদায়", "বিবিধ"]);
+    expect(container.querySelector("table")).toBeNull();
+    for (const h of ["পুর্বের জের আদায়", "আজকের নগদ", "O/P", "A/V"])
+      expect(screen.queryByText(h)).toBeNull();
+    // অগ্রিম প্রদান total includes every ইনপুট line.
+    expect(screen.getByLabelText("অগ্রিম প্রদান মোট")).toHaveTextContent("১০,০০০");
 
     // Lines already added are listed under the boxes.
     expect(screen.getByLabelText("অগ্রিম প্রদান তালিকা")).toHaveTextContent("king");
@@ -94,7 +91,7 @@ describe("বিক্রেতাদের হিসাব table", () => {
 
 describe("বিক্রেতাদের হিসাব: one row per day", () => {
   it("shows a single row even with entries from several suppliers", () => {
-    const { container } = render(
+    render(
       <AdvanceSupplierSheet
         entries={[
           { supplier: "king", field: "breakfast", amount: 500 },
@@ -103,7 +100,7 @@ describe("বিক্রেতাদের হিসাব: one row per day", (
         onSave={vi.fn().mockResolvedValue({ ok: true })}
       />,
     );
-    expect(container.querySelectorAll("tbody tr")).toHaveLength(2);
+    expect(screen.getAllByLabelText("নাস্তা")).toHaveLength(1);
     expect(screen.getByLabelText("নাস্তা")).toHaveValue("550");
   });
 
