@@ -45,7 +45,6 @@ export const ChalanReceipt = forwardRef<HTMLDivElement, Props>(function ChalanRe
           <table className="receipt-table">
             <thead>
               <tr>
-                <th>নাম</th>
                 <th>মাছের নাম</th>
                 <th>ওজন</th>
                 <th>দর</th>
@@ -55,7 +54,6 @@ export const ChalanReceipt = forwardRef<HTMLDivElement, Props>(function ChalanRe
             <tbody>
               {p.items.map((row, i) => (
                 <tr key={i}>
-                  <td>{row.buyer}</td>
                   <td>{row.fish}</td>
                   <td>{bn(row.kg + row.fraction)}</td>
                   <td>{bn(row.rate)}</td>
