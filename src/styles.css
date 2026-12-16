@@ -924,3 +924,20 @@ table[data-no-stack] td {
     display: none !important;
   }
 }
+
+/* ম্যানাজার sections before "এডিট": boxes read as plain figures. */
+fieldset.section-lock {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+fieldset.section-lock:disabled .simple-input {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: inherit;
+  -webkit-text-fill-color: currentColor;
+  opacity: 1;
+  cursor: default;
+}

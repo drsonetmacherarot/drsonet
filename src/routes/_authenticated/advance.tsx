@@ -9,7 +9,13 @@ import { SalarySheet } from "@/components/salary-sheet";
 import { AdvanceSupplierSheet } from "@/components/advance-supplier-sheet";
 import { chalanHead } from "@/lib/chalan-queries";
 import { dhakaDate } from "@/lib/chalan-schema";
-import { addManagerCash, getAdvance, saveAdvance, saveAdvanceDay } from "@/lib/advance.functions";
+import {
+  addManagerCash,
+  getAdvance,
+  removeAdvanceLine,
+  saveAdvance,
+  saveAdvanceDay,
+} from "@/lib/advance.functions";
 
 const advanceOptions = (date: string) =>
   queryOptions({ queryKey: ["advance", date], queryFn: () => getAdvance({ data: { date } }) });
@@ -27,6 +33,7 @@ function Advance() {
   const saveDay = useServerFn(saveAdvanceDay);
   const addCash = useServerFn(addManagerCash);
   const saveEntry = useServerFn(saveAdvance);
+  const removeLine = useServerFn(removeAdvanceLine);
   const entryMut = useMutation({
     mutationFn: saveEntry,
     onSuccess: (_, variables) => {
@@ -36,6 +43,13 @@ function Advance() {
       // বিবিধ amounts feed the আয় ব্যয় sheet.
       void qc.invalidateQueries({ queryKey: ["expenses", variables.data.date.slice(0, 7)] });
       void qc.invalidateQueries({ queryKey: ["dashboard", "owner"], refetchType: "none" });
+    },
+  });
+  const removeMut = useMutation({
+    mutationFn: removeLine,
+    onSuccess: (_, variables) => {
+      void qc.invalidateQueries({ queryKey: ["advance", variables.data.date] });
+      void qc.invalidateQueries({ queryKey: ["advance-ledger"] });
     },
   });
   const cashMut = useMutation({
@@ -79,6 +93,9 @@ function Advance() {
         }
         onAddEntry={(supplier, field, amount, party) =>
           entryMut.mutateAsync({ data: { date, supplier, field, amount, party } })
+        }
+        onRemoveEntry={(supplier, field) =>
+          removeMut.mutateAsync({ data: { date, supplier, field } })
         }
       />
       <AdvanceDayClosing

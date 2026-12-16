@@ -7,6 +7,7 @@ import { cashWithCollections } from "@/lib/chalan-cash";
 import { Printer } from "lucide-react";
 import { Button } from "./ui/button";
 import { printPage } from "@/lib/android-bridge";
+import { SectionEditButton } from "./section-edit";
 
 type Entry = { field: string; amount: number };
 
@@ -91,6 +92,7 @@ export function AdvanceDayClosing({
   const [drafts, setDrafts] = useState<Partial<Record<AdvanceDayField, string>>>({});
   const [newCash, setNewCash] = useState("");
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState(false);
   const rawValue = (field: AdvanceDayField) =>
     drafts[field] ?? (stored[field] ? String(stored[field]) : "");
   const values = Object.fromEntries(
@@ -177,10 +179,15 @@ export function AdvanceDayClosing({
             </Button>
           </div>
         )}
+        <SectionEditButton editing={editing} onChange={setEditing} section="পুরো দিনের হিসাব" />
       </div>
 
-      <div className="mt-4">
+      <fieldset className="section-lock mt-4" disabled={!editing}>
         {manualRow("opening_cash")}
+        {manualRow(
+          "cash_sales",
+          chalanCash > 0 ? `চালান থেকে নগদ ৳${bn(chalanCash)} আপনা-আপনি যোগ হয়` : undefined,
+        )}
         {manualRow("old_collect")}
         <CalculatedRow label="মোট" value={totals.collections} />
         {manualRow("advance_collect")}
@@ -202,27 +209,29 @@ export function AdvanceDayClosing({
             {manualRow("surplus")}
             {manualRow("water")}
           </div>
-          <form
-            className="print-hidden mt-4 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (!adding) void addCash();
-            }}
-          >
-            <input
-              aria-label="নতুন হাতে ক্যাশ"
-              className="simple-input min-w-0"
-              inputMode="decimal"
-              maxLength={20}
-              placeholder="নতুন হাতে ক্যাশ"
-              value={newCash}
-              disabled={adding}
-              onChange={(event) => setNewCash(event.target.value)}
-            />
-            <Button type="submit" disabled={adding}>
-              {adding ? "যোগ হচ্ছে…" : "নতুন হাতে ক্যাশ"}
-            </Button>
-          </form>
+          {editing && (
+            <form
+              className="print-hidden mt-4 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!adding) void addCash();
+              }}
+            >
+              <input
+                aria-label="নতুন হাতে ক্যাশ"
+                className="simple-input min-w-0"
+                inputMode="decimal"
+                maxLength={20}
+                placeholder="নতুন হাতে ক্যাশ"
+                value={newCash}
+                disabled={adding}
+                onChange={(event) => setNewCash(event.target.value)}
+              />
+              <Button type="submit" disabled={adding}>
+                {adding ? "যোগ হচ্ছে…" : "নতুন হাতে ক্যাশ"}
+              </Button>
+            </form>
+          )}
 
           {cashAdditions.length > 0 && (
             <>
@@ -245,7 +254,7 @@ export function AdvanceDayClosing({
           value={cashWithCollections(cashInHand, values.total_due)}
           strong
         />
-      </div>
+      </fieldset>
     </section>
   );
 }

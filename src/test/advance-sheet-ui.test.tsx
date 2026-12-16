@@ -16,6 +16,11 @@ describe("বিক্রেতাদের হিসাব sheet", () => {
     for (const h of ["বিক্রেতার নাম", "কাঁচা দাম", "পাকা দাম"])
       expect(screen.queryByText(h)).toBeNull();
 
+    // View-only until এডিট: nothing can be typed or added.
+    expect(screen.getByLabelText("গ্রামীণ")).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "বক্সিস যোগ করুন" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "বিক্রেতাদের হিসাব এডিট" }));
+
     fireEvent.click(screen.getByRole("button", { name: "বক্সিস যোগ করুন" }));
     fireEvent.click(screen.getByRole("button", { name: "বক্সিস যোগ করুন" }));
     const fresh = screen.getAllByLabelText("নতুন বক্সিস");
@@ -57,6 +62,7 @@ describe("বিক্রেতাদের হিসাব sheet", () => {
     expect(screen.getByLabelText("অগ্রিম প্রদান তালিকা")).toHaveTextContent("king");
     expect(screen.getByLabelText("অগ্রিম প্রদান তালিকা")).toHaveTextContent("৳১০,০০০");
 
+    fireEvent.click(screen.getByRole("button", { name: "বিক্রেতাদের হিসাব এডিট" }));
     const opts = (id: string) =>
       [...container.querySelectorAll(`#${id} option`)].map((o) => o.getAttribute("value"));
     expect(opts("advance-paid-names")).toEqual(["করিম", "জব্বার"]);
@@ -107,5 +113,34 @@ describe("বিক্রেতাদের হিসাব: one row per day", (
   it("shows the row on a day without chalans", () => {
     render(<AdvanceSupplierSheet entries={[]} onSave={vi.fn()} />);
     expect(screen.getByLabelText("গ্রামীণ")).toBeInTheDocument();
+  });
+});
+
+describe("বিক্রেতাদের হিসাব অগ্রিম lines", () => {
+  it("edits and removes an added line in edit mode", async () => {
+    const onAddEntry = vi.fn().mockResolvedValue({ ok: true });
+    const onRemoveEntry = vi.fn().mockResolvedValue({ ok: true });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    render(
+      <AdvanceSupplierSheet
+        entries={[
+          { supplier: "দৈনিক", field: "advance_paid:00mj4abc12", amount: 700, party: "করিম" },
+        ]}
+        onSave={vi.fn().mockResolvedValue({ ok: true })}
+        onAddEntry={onAddEntry}
+        onRemoveEntry={onRemoveEntry}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "করিম অগ্রিম প্রদান এডিট" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "বিক্রেতাদের হিসাব এডিট" }));
+    fireEvent.click(screen.getByRole("button", { name: "করিম অগ্রিম প্রদান এডিট" }));
+    fireEvent.change(screen.getByLabelText("করিম অগ্রিম প্রদান টাকা"), {
+      target: { value: "৯০০" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "সংরক্ষণ" }));
+    expect(onAddEntry).toHaveBeenCalledWith("দৈনিক", "advance_paid:00mj4abc12", 900, "করিম");
+    await waitFor(() => expect(screen.queryByLabelText("করিম অগ্রিম প্রদান টাকা")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "করিম অগ্রিম প্রদান মুছুন" }));
+    expect(onRemoveEntry).toHaveBeenCalledWith("দৈনিক", "advance_paid:00mj4abc12");
   });
 });

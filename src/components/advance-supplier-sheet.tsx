@@ -1,5 +1,6 @@
 import { useState, type KeyboardEvent } from "react";
-import { Plus } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import { SectionEditButton } from "./section-edit";
 import { toast } from "sonner";
 import {
   ADVANCE_MISC_FIELDS,
@@ -20,6 +21,8 @@ type Props = {
   onSave: (supplier: string, field: string, amount: number) => Promise<unknown>;
   /** Adds one অগ্রিম প্রদান / আদায় line ("advance_paid:<id>" etc.) with the supplier's name. */
   onAddEntry?: (supplier: string, field: string, amount: number, party: string) => Promise<unknown>;
+  /** Removes an অগ্রিম প্রদান / আদায় line (its amount becomes 0). */
+  onRemoveEntry?: (supplier: string, field: string) => Promise<unknown>;
 };
 
 const PAID_NAMES_LIST = "advance-paid-names";
@@ -33,12 +36,18 @@ function AdvanceEntryCell({
   label,
   list,
   lines,
+  editing,
   onAdd,
+  onEdit,
+  onRemove,
 }: {
   label: string;
   list: string;
   lines: Array<{ field: string; amount: number; party: string }>;
+  editing: boolean;
   onAdd: (amount: number, party: string) => Promise<unknown>;
+  onEdit: (field: string, amount: number, party: string) => Promise<unknown>;
+  onRemove: (field: string) => Promise<unknown>;
 }) {
   const [amount, setAmount] = useState("");
   const [name, setName] = useState("");
@@ -66,48 +75,174 @@ function AdvanceEntryCell({
   };
   return (
     <div className="flex flex-col gap-1">
-      <input
-        aria-label={label}
-        inputMode="decimal"
-        className="simple-input px-2 py-1 text-right"
-        placeholder="টাকা"
-        value={amount}
-        onChange={(e) => setAmount(e.target.value)}
-        onKeyDown={onKeyDown}
-      />
-      <input
-        aria-label={`${label} সাপ্লাইয়ারের নাম`}
-        list={list}
-        autoComplete="off"
-        className="simple-input px-2 py-1"
-        placeholder="সাপ্লাইয়ারের নাম"
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        onKeyDown={onKeyDown}
-      />
-      <button
-        type="button"
-        disabled={busy}
-        className="rounded-md bg-primary px-2 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60"
-        aria-label={`${label} ইনপুট`}
-        onClick={() => void submit()}
-      >
-        {busy ? "সংরক্ষণ হচ্ছে…" : "ইনপুট"}
-      </button>
-      {lines.length > 0 && (
+      {editing && (
+        <>
+          <input
+            aria-label={label}
+            inputMode="decimal"
+            className="simple-input px-2 py-1 text-right"
+            placeholder="টাকা"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            onKeyDown={onKeyDown}
+          />
+          <input
+            aria-label={`${label} সাপ্লাইয়ারের নাম`}
+            list={list}
+            autoComplete="off"
+            className="simple-input px-2 py-1"
+            placeholder="সাপ্লাইয়ারের নাম"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={onKeyDown}
+          />
+          <button
+            type="button"
+            disabled={busy}
+            className="rounded-md bg-primary px-2 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60"
+            aria-label={`${label} ইনপুট`}
+            onClick={() => void submit()}
+          >
+            {busy ? "সংরক্ষণ হচ্ছে…" : "ইনপুট"}
+          </button>
+        </>
+      )}
+      {lines.length > 0 ? (
         <ul
           className="mt-1 space-y-0.5 text-sm text-muted-foreground"
           aria-label={`${label} তালিকা`}
         >
           {lines.map((l) => (
-            <li key={l.field} className="flex justify-between gap-2">
-              <span className="truncate">{l.party}</span>
-              <span className="whitespace-nowrap">৳{bn(l.amount)}</span>
-            </li>
+            <AdvanceLine
+              key={l.field}
+              label={label}
+              list={list}
+              line={l}
+              editing={editing}
+              onEdit={(amount, party) => onEdit(l.field, amount, party)}
+              onRemove={() => onRemove(l.field)}
+            />
           ))}
         </ul>
+      ) : (
+        !editing && <p className="text-sm text-muted-foreground">কোনো লেনদেন নেই</p>
       )}
     </div>
+  );
+}
+
+/** One added অগ্রিম line; in edit mode its amount and name can be changed, or it can be removed. */
+function AdvanceLine({
+  label,
+  list,
+  line,
+  editing,
+  onEdit,
+  onRemove,
+}: {
+  label: string;
+  list: string;
+  line: { field: string; amount: number; party: string };
+  editing: boolean;
+  onEdit: (amount: number, party: string) => Promise<unknown>;
+  onRemove: () => Promise<unknown>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [amount, setAmount] = useState(String(line.amount));
+  const [name, setName] = useState(line.party);
+  const [busy, setBusy] = useState(false);
+  const run = async (task: () => Promise<unknown>, done: string) => {
+    setBusy(true);
+    try {
+      await task();
+      toast.success(done);
+      setOpen(false);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "সংরক্ষণ হয়নি");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const save = () => {
+    const value = parseAdvanceAmount(amount);
+    const party = name.trim().replace(/\s+/g, " ");
+    if (value === null || value <= 0) return void toast.error("সঠিক টাকার পরিমাণ লিখুন");
+    if (!party) return void toast.error("সাপ্লাইয়ারের নাম লিখুন");
+    void run(() => onEdit(value, party), `${label}: ${party} ৳${bn(value)} সংরক্ষণ হয়েছে`);
+  };
+  if (editing && open)
+    return (
+      <li className="grid gap-1 rounded-md border border-border p-2 text-foreground">
+        <input
+          aria-label={`${line.party} ${label} টাকা`}
+          inputMode="decimal"
+          className="simple-input px-2 py-1 text-right"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+        />
+        <input
+          aria-label={`${line.party} ${label} নাম`}
+          list={list}
+          autoComplete="off"
+          className="simple-input px-2 py-1"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <div className="flex gap-2">
+          <button
+            type="button"
+            disabled={busy}
+            className="flex-1 rounded-md bg-primary px-2 py-1.5 text-sm font-semibold text-primary-foreground disabled:opacity-60"
+            onClick={save}
+          >
+            সংরক্ষণ
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            className="flex-1 rounded-md border px-2 py-1.5 text-sm"
+            onClick={() => {
+              setAmount(String(line.amount));
+              setName(line.party);
+              setOpen(false);
+            }}
+          >
+            বাতিল
+          </button>
+        </div>
+      </li>
+    );
+  return (
+    <li className="flex items-center justify-between gap-2">
+      <span className="truncate">{line.party}</span>
+      <span className="flex items-center gap-1 whitespace-nowrap">
+        ৳{bn(line.amount)}
+        {editing && (
+          <>
+            <button
+              type="button"
+              className="rounded p-1 text-primary"
+              aria-label={`${line.party} ${label} এডিট`}
+              onClick={() => setOpen(true)}
+            >
+              <Pencil size={14} />
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              className="rounded p-1 text-destructive"
+              aria-label={`${line.party} ${label} মুছুন`}
+              onClick={() => {
+                if (window.confirm(`${line.party} ৳${bn(line.amount)} ${label} মুছে ফেলবেন?`))
+                  void run(onRemove, `${label}: ${line.party} মুছে ফেলা হয়েছে`);
+              }}
+            >
+              <Trash2 size={14} />
+            </button>
+          </>
+        )}
+      </span>
+    </li>
   );
 }
 
@@ -149,7 +284,9 @@ export function AdvanceSupplierSheet({
   names = [],
   onSave,
   onAddEntry = () => Promise.resolve(),
+  onRemoveEntry = () => Promise.resolve(),
 }: Props) {
+  const [editing, setEditing] = useState(false);
   const row = buildDaySheetRow(entries);
   const totals = supplierSheetTotals([row]);
   // New বক্সিস boxes not yet saved, per supplier.
@@ -169,98 +306,108 @@ export function AdvanceSupplierSheet({
       aria-labelledby="supplier-sheet-title"
       className="mt-8 rounded-xl border bg-card p-4 shadow-sm sm:p-6"
     >
-      <h2 id="supplier-sheet-title" className="text-xl font-bold text-primary">
-        বিক্রেতাদের হিসাব
-      </h2>
-      <p className="mt-1 text-sm text-muted-foreground">
-        দিনের হিসাব উপর থেকে নিচে; ঘরগুলো লিখে ঘরের বাইরে ক্লিক করলে সংরক্ষণ হবে। অগ্রিম প্রদান ও
-        অগ্রিম আদায়ে টাকা ও সাপ্লাইয়ারের নাম লিখে "ইনপুট" চাপুন — অগ্রিম খাতায় যোগ হবে এবং ঘর
-        ফাঁকা হয়ে নতুন লেনদেন লেখা যাবে।
-      </p>
-      <div className="mt-4 grid gap-4 md:grid-cols-2">
-        {ADVANCE_NAMED_FIELDS.map(([k, l]) => (
-          <div key={k} className="rounded-lg border border-border p-3" data-advance-card={k}>
-            <div className="mb-2 flex items-baseline justify-between gap-2">
-              <h3 className="font-bold">{l}</h3>
-              <span className="text-sm font-semibold" aria-label={`${l} মোট`}>
-                মোট ৳{bn(totals.fields[k] ?? 0)}
-              </span>
-            </div>
-            <AdvanceEntryCell
-              label={l}
-              list={k === ADVANCE_PAID_FIELD[0] ? PAID_NAMES_LIST : COLLECT_NAMES_LIST}
-              lines={row.advances[k]}
-              onAdd={(amount, party) => onAddEntry(row.supplier, newEntryField(k), amount, party)}
-            />
-          </div>
-        ))}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="supplier-sheet-title" className="text-xl font-bold text-primary">
+          বিক্রেতাদের হিসাব
+        </h2>
+        <SectionEditButton editing={editing} onChange={setEditing} section="বিক্রেতাদের হিসাব" />
       </div>
-      <div className="mt-4 rounded-lg border border-border p-3">
-        <div className="mb-1 flex items-baseline justify-between gap-2">
-          <h3 className="font-bold">বিবিধ</h3>
-          <span className="text-sm font-semibold" aria-label="মোট বিবিধ">
-            মোট বিবিধ ৳{bn(row.miscTotal)}
-          </span>
-        </div>
-        <div className="grid gap-x-8 sm:grid-cols-2 xl:grid-cols-3">
-          <div className="flex items-start justify-between gap-3 border-b border-border py-2">
-            <span className="pt-2">বক্সিস</span>
-            <div className="flex w-32 shrink-0 flex-col gap-1">
-              {row.boxys.map((b, i) => (
-                <AmountInput
-                  key={b.field}
-                  label={`বক্সিস ${i + 1}`}
-                  value={b.amount}
-                  onCommit={(amount) => void save(row.supplier, b.field, amount)}
-                />
-              ))}
-              {(pending[row.supplier] ?? []).map((field) => (
-                <AmountInput
-                  key={field}
-                  autoFocus
-                  label="নতুন বক্সিস"
-                  value={0}
-                  onCommit={(amount) => {
-                    if (amount <= 0) return dropPending(row.supplier, field);
-                    void save(row.supplier, field, amount).then(() =>
-                      dropPending(row.supplier, field),
-                    );
-                  }}
-                />
-              ))}
-              <button
-                type="button"
-                className="inline-flex items-center justify-center gap-1 rounded-md border border-dashed px-2 py-1 text-xs text-primary"
-                aria-label="বক্সিস যোগ করুন"
-                onClick={() =>
-                  setPending((p) => ({
-                    ...p,
-                    [row.supplier]: [...(p[row.supplier] ?? []), newBoxysField()],
-                  }))
-                }
-              >
-                <Plus size={14} />
-                বক্সিস
-              </button>
-            </div>
-          </div>
-          {otherMisc.map(([k, l]) => (
-            <div
-              key={k}
-              className="flex items-center justify-between gap-3 border-b border-border py-2"
-            >
-              <span>{l}</span>
-              <div className="w-32 shrink-0">
-                <AmountInput
-                  label={l}
-                  value={row.values[k] ?? 0}
-                  onCommit={(amount) => void save(row.supplier, k, amount)}
-                />
+      <p className="mt-1 text-sm text-muted-foreground">
+        বদলাতে "এডিট" চাপুন, শেষে "সংরক্ষণ"। দিনের হিসাব উপর থেকে নিচে; ঘরগুলো লিখে ঘরের বাইরে ক্লিক
+        করলে সংরক্ষণ হবে। অগ্রিম প্রদান ও অগ্রিম আদায়ে টাকা ও সাপ্লাইয়ারের নাম লিখে "ইনপুট" চাপুন
+        — অগ্রিম খাতায় যোগ হবে এবং ঘর ফাঁকা হয়ে নতুন লেনদেন লেখা যাবে।
+      </p>
+      <fieldset className="section-lock" disabled={!editing}>
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+          {ADVANCE_NAMED_FIELDS.map(([k, l]) => (
+            <div key={k} className="rounded-lg border border-border p-3" data-advance-card={k}>
+              <div className="mb-2 flex items-baseline justify-between gap-2">
+                <h3 className="font-bold">{l}</h3>
+                <span className="text-sm font-semibold" aria-label={`${l} মোট`}>
+                  মোট ৳{bn(totals.fields[k] ?? 0)}
+                </span>
               </div>
+              <AdvanceEntryCell
+                label={l}
+                list={k === ADVANCE_PAID_FIELD[0] ? PAID_NAMES_LIST : COLLECT_NAMES_LIST}
+                lines={row.advances[k]}
+                editing={editing}
+                onAdd={(amount, party) => onAddEntry(row.supplier, newEntryField(k), amount, party)}
+                onEdit={(field, amount, party) => onAddEntry(row.supplier, field, amount, party)}
+                onRemove={(field) => onRemoveEntry(row.supplier, field)}
+              />
             </div>
           ))}
         </div>
-      </div>
+        <div className="mt-4 rounded-lg border border-border p-3">
+          <div className="mb-1 flex items-baseline justify-between gap-2">
+            <h3 className="font-bold">বিবিধ</h3>
+            <span className="text-sm font-semibold" aria-label="মোট বিবিধ">
+              মোট বিবিধ ৳{bn(row.miscTotal)}
+            </span>
+          </div>
+          <div className="grid gap-x-8 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="flex items-start justify-between gap-3 border-b border-border py-2">
+              <span className="pt-2">বক্সিস</span>
+              <div className="flex w-32 shrink-0 flex-col gap-1">
+                {row.boxys.map((b, i) => (
+                  <AmountInput
+                    key={b.field}
+                    label={`বক্সিস ${i + 1}`}
+                    value={b.amount}
+                    onCommit={(amount) => void save(row.supplier, b.field, amount)}
+                  />
+                ))}
+                {(pending[row.supplier] ?? []).map((field) => (
+                  <AmountInput
+                    key={field}
+                    autoFocus
+                    label="নতুন বক্সিস"
+                    value={0}
+                    onCommit={(amount) => {
+                      if (amount <= 0) return dropPending(row.supplier, field);
+                      void save(row.supplier, field, amount).then(() =>
+                        dropPending(row.supplier, field),
+                      );
+                    }}
+                  />
+                ))}
+                {editing && (
+                  <button
+                    type="button"
+                    className="inline-flex items-center justify-center gap-1 rounded-md border border-dashed px-2 py-1 text-xs text-primary"
+                    aria-label="বক্সিস যোগ করুন"
+                    onClick={() =>
+                      setPending((p) => ({
+                        ...p,
+                        [row.supplier]: [...(p[row.supplier] ?? []), newBoxysField()],
+                      }))
+                    }
+                  >
+                    <Plus size={14} />
+                    বক্সিস
+                  </button>
+                )}
+              </div>
+            </div>
+            {otherMisc.map(([k, l]) => (
+              <div
+                key={k}
+                className="flex items-center justify-between gap-3 border-b border-border py-2"
+              >
+                <span>{l}</span>
+                <div className="w-32 shrink-0">
+                  <AmountInput
+                    label={l}
+                    value={row.values[k] ?? 0}
+                    onCommit={(amount) => void save(row.supplier, k, amount)}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </fieldset>
       <datalist id={PAID_NAMES_LIST}>
         {names.map((n) => (
           <option key={n.name} value={n.name} />

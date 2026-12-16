@@ -93,6 +93,28 @@ export const saveAdvance = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+/** Removes an অগ্রিম প্রদান / আদায় line from the ম্যানাজার sheet (amount 0: gone from the sheet and the অগ্রিম খাতা). */
+export const removeAdvanceLine = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    z.object({
+      date: z.iso.date(),
+      supplier: z.string().transform(cleanName).pipe(z.string().min(1).max(200)),
+      field: z.string().refine(isNamedAdvanceEntry, "সঠিক ঘর দিন"),
+    }),
+  )
+  .handler(async ({ context, data }) => {
+    const { data: updated, error } = await context.supabase
+      .from("advance_entries")
+      .update({ amount: 0, updated_by: context.userId, updated_at: new Date().toISOString() })
+      .eq("date", data.date)
+      .eq("supplier", data.supplier)
+      .eq("field", data.field)
+      .select("id");
+    if (error || !updated?.length) throw new Error("মুছে ফেলা যায়নি অথবা অনুমতি নেই");
+    return { ok: true };
+  });
+
 export const saveAdvanceDay = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
