@@ -15,7 +15,13 @@ export type AndroidBridge = {
 export function androidBridge(): AndroidBridge | null {
   if (typeof window === "undefined") return null;
   const bridge = (window as unknown as { DrsonetAndroid?: Partial<AndroidBridge> }).DrsonetAndroid;
-  if (!bridge || typeof bridge.savePdf !== "function" || typeof bridge.printPdf !== "function" || typeof bridge.printPage !== "function") return null;
+  if (
+    !bridge ||
+    typeof bridge.savePdf !== "function" ||
+    typeof bridge.printPdf !== "function" ||
+    typeof bridge.printPage !== "function"
+  )
+    return null;
   return bridge as AndroidBridge;
 }
 

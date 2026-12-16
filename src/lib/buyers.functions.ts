@@ -30,12 +30,7 @@ export const saveBuyer = createServerFn({ method: "POST" })
     if (!allowed) throw new Error("পাইকারের তথ্য সংরক্ষণের অনুমতি নেই");
     const { id, ...input } = data;
     const result = id
-      ? await context.supabase
-          .from("buyers")
-          .update(input)
-          .eq("id", id)
-          .select("*")
-          .single()
+      ? await context.supabase.from("buyers").update(input).eq("id", id).select("*").single()
       : await context.supabase
           .from("buyers")
           .insert({ ...input, created_by: context.userId })

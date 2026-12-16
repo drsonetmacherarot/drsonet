@@ -12,7 +12,7 @@ import {
   buildDaySheetRow,
   calculateAdvanceDay,
 } from "./advance";
-import { cashWithCollections } from "./chalan-cash";
+import { cashWithCollections, splitDagPayments } from "./chalan-cash";
 import { computeDag, type DagEntry, normalizeBuyerName, oldSlots, OLD_SLOTS } from "./dag";
 import { CHALAN_COLUMNS, type ExpenseMonthData, expenseCells, MANUAL_COLUMNS } from "./expenses";
 import { suppliersFrom, weightParts } from "./supplier";
@@ -52,9 +52,9 @@ export type ReportData = {
   dayEntries: Array<{ date: string; field: string; amount: Num }>;
   cashAdditions: Array<{ date: string; amount: Num }>;
   /** Payments taken on chalans (চালান থেকে নগদ), the ম্যানাজার page's নগদ বিক্রি. */
-  chalanCash: Array<{ date: string; amount: Num }>;
-  /** দাগ জমা (not on a chalan): the day's পুর্বের জের আদায়. */
-  dagCollect: Array<{ date: string; amount: Num }>;
+  chalanCash: Array<{ date: string; buyer_id: string; amount: Num }>;
+  /** দাগ জমা (not on a chalan): split into নগদ বিক্রি and পুর্বের জের আদায় by splitDagPayments. */
+  dagCollect: Array<{ date: string; buyer_id: string; amount: Num }>;
   salary: Array<{ date: string; amount: Num }>;
   buyers: Array<{ id: string; name: string; address: string; phone: string; active: boolean }>;
   /** dag_entries for every date (charge already has অফেরতযোগ্য taken off). */
@@ -139,6 +139,7 @@ export function managerReport(d: ReportData): Report {
   const additions = groupBy(d.cashAdditions, (e) => e.date);
   const cash = groupBy(d.chalanCash, (e) => e.date);
   const dagCollect = groupBy(d.dagCollect, (e) => e.date);
+  const charges = groupBy(d.dagEntries, (e) => e.entry_date);
   const salary = groupBy(d.salary, (e) => e.date);
   const dates = newestFirst([
     ...entries.keys(),
@@ -191,12 +192,23 @@ export function managerReport(d: ReportData): Report {
     }
     // আজকের বিবিধ is the বিক্রেতাদের হিসাব মোট বিবিধ (not typed).
     values.misc = sheet.miscTotal;
-    // পুর্বের জের আদায় is the day's দাগ জমা (not typed).
+    // অগ্রিম আদায় and পুর্বের জের আদায় are not typed: the বিক্রেতাদের হিসাব lines and the দাগ জমা.
     values.advance_collect = r2(sheet.values["advance_collect"] ?? 0);
-    values.old_collect = sumOf(dagCollect.get(date) ?? [], (e) => n(e.amount));
+    const dag = splitDagPayments(
+      (charges.get(date) ?? []).map((c) => ({ buyer_id: c.buyer_id, charge: n(c.charge) })),
+      [
+        ...(cash.get(date) ?? []).map((p) => ({ ...p, amount: n(p.amount), chalan_id: "chalan" })),
+        ...(dagCollect.get(date) ?? []).map((p) => ({
+          ...p,
+          amount: n(p.amount),
+          chalan_id: null,
+        })),
+      ],
+    );
+    values.old_collect = dag.dagCollect.amount;
     const totals = calculateAdvanceDay(
       values,
-      sumOf(cash.get(date) ?? [], (e) => n(e.amount)),
+      sumOf(cash.get(date) ?? [], (e) => n(e.amount)) + dag.dagCash.amount,
     );
     const added = sumOf(additions.get(date) ?? [], (e) => n(e.amount));
     const inHand = cashWithCollections(totals.cashInHand, added);
