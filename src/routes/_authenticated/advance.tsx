@@ -113,7 +113,6 @@ function Advance() {
           lines: sheetRow.advances.advance_collect.length,
         }}
         dagCollect={data.dagCollect}
-        dagCash={data.dagCash}
         cashAdditions={data.cashAdditions}
         cashAdditionsTotal={data.cashAdditionsTotal}
         onAddCash={(amount) =>

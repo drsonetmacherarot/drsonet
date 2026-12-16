@@ -603,15 +603,6 @@ export type Database = {
           paid: number;
         }[];
       };
-      dag_entries_all: {
-        Args: { _until: string };
-        Returns: {
-          buyer_id: string;
-          charge: number;
-          entry_date: string;
-          paid: number;
-        }[];
-      };
       dag_lines: {
         Args: { _buyer: string; _from: string; _to: string };
         Returns: {

@@ -9,7 +9,7 @@ import {
   isNamedAdvanceField,
 } from "@/lib/advance";
 import type { AdvanceDayField } from "@/lib/advance";
-import { managerCashAdditionSchema, splitDagPayments } from "./chalan-cash";
+import { managerCashAdditionSchema } from "./chalan-cash";
 import { assertCanView } from "./module-access";
 
 export const getAdvance = createServerFn({ method: "GET" })
@@ -34,33 +34,26 @@ export const getAdvance = createServerFn({ method: "GET" })
       context.supabase.rpc("manager_cash_addition_total", { _date: data.date }),
       context.supabase.rpc("advance_name_suggestions", { _date: data.date }),
     ]);
-    // The day's দাগ জমা feed আজকের নগদ বিক্রি (for fish taken that day) and পুর্বের জের আদায়
-    // (see splitDagPayments). Read with the service role: a manager may see the ম্যানাজার page
-    // without the দাগ permission.
+    // পুর্বের জের আদায় = that day's দাগ জমা (payments not made on a chalan). Read with the service
+    // role: a manager may see the ম্যানাজার page without the দাগ permission.
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const [payments, charges] = await Promise.all([
-      supabaseAdmin
-        .from("buyer_payments")
-        .select("buyer_id,amount,chalan_id")
-        .eq("date", data.date)
-        .limit(10000),
-      supabaseAdmin
-        .rpc("dag_entries_all", { _until: data.date })
-        .eq("entry_date", data.date)
-        .limit(10000),
-    ]);
-    if (payments.error || charges.error) throw new Error("দাগের জমা পাওয়া যায়নি");
-    const dag = splitDagPayments(
-      charges.data.map((c) => ({ buyer_id: c.buyer_id, charge: Number(c.charge) })),
-      payments.data.map((p) => ({ ...p, amount: Number(p.amount) })),
-    );
+    const dagPayments = await supabaseAdmin
+      .from("buyer_payments")
+      .select("buyer_id,amount")
+      .eq("date", data.date)
+      .is("chalan_id", null)
+      .limit(10000);
+    if (dagPayments.error) throw new Error("দাগের জমা পাওয়া যায়নি");
     if (ent.error || day.error || cash.error || additions.error || additionsTotal.error)
       throw new Error("অগ্রিম দেখার অনুমতি নেই অথবা তথ্য পাওয়া যায়নি");
     return {
       cashAdditions: additions.data.map((entry) => ({ ...entry, amount: Number(entry.amount) })),
       cashAdditionsTotal: Number(additionsTotal.data),
       chalanCash: Number(cash.data),
-      ...dag,
+      dagCollect: {
+        amount: dagPayments.data.reduce((sum, p) => sum + Number(p.amount), 0),
+        buyers: new Set(dagPayments.data.map((p) => p.buyer_id)).size,
+      },
       // Supplier names for the অগ্রিম প্রদান / আদায় name boxes, with the advance still outstanding.
       names: names.error
         ? []
