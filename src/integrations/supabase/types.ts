@@ -466,6 +466,28 @@ export type Database = {
           },
         ];
       };
+      hidden_suppliers: {
+        Row: {
+          hidden_at: string;
+          hidden_by: string | null;
+          key: string;
+          name: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          hidden_at?: string;
+          hidden_by?: string | null;
+          key: string;
+          name: string;
+        };
+        Update: {
+          hidden_at?: string;
+          hidden_by?: string | null;
+          key?: string;
+          name?: string;
+        };
+        Relationships: [];
+      };
       daily_expenses: {
         Row: {
           amount: number;
@@ -646,6 +668,10 @@ export type Database = {
       manager_cash_addition_total: { Args: { _date: string }; Returns: number };
       hide_buyer: {
         Args: { _id: string };
+        Returns: undefined;
+      };
+      hide_supplier: {
+        Args: { _name: string };
         Returns: undefined;
       };
       merge_buyers: {
