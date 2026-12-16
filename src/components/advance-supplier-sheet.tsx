@@ -33,8 +33,85 @@ type Props = {
   date?: string;
 };
 
-const PAID_NAMES_LIST = "advance-paid-names";
-const COLLECT_NAMES_LIST = "advance-collect-names";
+type NameOption = { name: string; note?: string | undefined };
+
+/**
+ * Supplier name box: tapping it lists every supplier name (typing narrows the list); picking one
+ * fills the box. A plain list rather than a <datalist>, which phones and the app show unreliably.
+ */
+function NameSuggestInput({
+  label,
+  value,
+  options,
+  onChange,
+  onKeyDown,
+  placeholder,
+}: {
+  label: string;
+  value: string;
+  options: NameOption[];
+  onChange: (value: string) => void;
+  onKeyDown?: (e: KeyboardEvent) => void;
+  placeholder?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const typed = value.trim().toLowerCase();
+  const shown = options.filter(
+    (o) => !typed || (o.name.toLowerCase().includes(typed) && o.name.toLowerCase() !== typed),
+  );
+  return (
+    <div className="relative">
+      <input
+        aria-label={label}
+        autoComplete="off"
+        role="combobox"
+        aria-expanded={open && shown.length > 0}
+        className="simple-input w-full px-2 py-1"
+        placeholder={placeholder}
+        value={value}
+        onFocus={() => setOpen(true)}
+        onClick={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onChange={(e) => {
+          onChange(e.target.value);
+          setOpen(true);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setOpen(false);
+          if (e.key === "Enter") setOpen(false);
+          onKeyDown?.(e);
+        }}
+      />
+      {open && shown.length > 0 && (
+        <ul
+          role="listbox"
+          aria-label={`${label} তালিকা`}
+          className="absolute left-0 right-0 top-full z-30 mt-1 max-h-60 overflow-y-auto rounded-md border border-border bg-popover text-sm text-popover-foreground shadow-lg"
+        >
+          {shown.map((o) => (
+            <li
+              key={o.name}
+              role="option"
+              aria-selected={false}
+              className="flex cursor-pointer items-center justify-between gap-2 px-3 py-2 hover:bg-secondary"
+              // mousedown, not click: the box's blur would close the list before a click lands.
+              onMouseDown={(e) => {
+                e.preventDefault();
+                onChange(o.name);
+                setOpen(false);
+              }}
+            >
+              <span className="truncate">{o.name}</span>
+              {o.note && (
+                <span className="whitespace-nowrap text-xs text-muted-foreground">{o.note}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 /**
  * অগ্রিম প্রদান / অগ্রিম আদায় cell: type amount and supplier name, press ইনপুট. The line goes to
@@ -42,7 +119,7 @@ const COLLECT_NAMES_LIST = "advance-collect-names";
  */
 function AdvanceEntryCell({
   label,
-  list,
+  options,
   lines,
   editing,
   onAdd,
@@ -50,7 +127,7 @@ function AdvanceEntryCell({
   onRemove,
 }: {
   label: string;
-  list: string;
+  options: NameOption[];
   lines: Array<{ field: string; amount: number; party: string }>;
   editing: boolean;
   onAdd: (amount: number, party: string) => Promise<unknown>;
@@ -92,14 +169,12 @@ function AdvanceEntryCell({
         onChange={(e) => setAmount(e.target.value)}
         onKeyDown={onKeyDown}
       />
-      <input
-        aria-label={`${label} সাপ্লাইয়ারের নাম`}
-        list={list}
-        autoComplete="off"
-        className="simple-input px-2 py-1"
+      <NameSuggestInput
+        label={`${label} সাপ্লাইয়ারের নাম`}
+        options={options}
         placeholder="সাপ্লাইয়ারের নাম"
         value={name}
-        onChange={(e) => setName(e.target.value)}
+        onChange={setName}
         onKeyDown={onKeyDown}
       />
       <button
@@ -120,7 +195,7 @@ function AdvanceEntryCell({
             <AdvanceLine
               key={l.field}
               label={label}
-              list={list}
+              options={options}
               line={l}
               editing={editing}
               onEdit={(amount, party) => onEdit(l.field, amount, party)}
@@ -136,14 +211,14 @@ function AdvanceEntryCell({
 /** One added অগ্রিম line; in edit mode its amount and name can be changed, or it can be removed. */
 function AdvanceLine({
   label,
-  list,
+  options,
   line,
   editing,
   onEdit,
   onRemove,
 }: {
   label: string;
-  list: string;
+  options: NameOption[];
   line: { field: string; amount: number; party: string };
   editing: boolean;
   onEdit: (amount: number, party: string) => Promise<unknown>;
@@ -182,13 +257,11 @@ function AdvanceLine({
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
         />
-        <input
-          aria-label={`${line.party} ${label} নাম`}
-          list={list}
-          autoComplete="off"
-          className="simple-input px-2 py-1"
+        <NameSuggestInput
+          label={`${line.party} ${label} নাম`}
+          options={options}
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={setName}
         />
         <div className="flex gap-2">
           <button
@@ -307,8 +380,12 @@ export function AdvanceSupplierSheet({
   const dropPending = (supplier: string, field: string) =>
     setPending((p) => ({ ...p, [supplier]: (p[supplier] ?? []).filter((f) => f !== field) }));
   const otherMisc = ADVANCE_MISC_FIELDS.filter(([k]) => k !== "boxys");
-  // অগ্রিম আদায় suggests only suppliers who still owe an advance.
-  const owing = names.filter((n) => n.balance > 0);
+  // Both name boxes list every supplier; অগ্রিম আদায় also shows the advance each still owes.
+  const paidOptions: NameOption[] = names.map((n) => ({ name: n.name }));
+  const collectOptions: NameOption[] = names.map((n) => ({
+    name: n.name,
+    note: n.balance > 0 ? `অগ্রিম বাকি ৳${bn(n.balance)}` : undefined,
+  }));
 
   return (
     <section
@@ -339,7 +416,7 @@ export function AdvanceSupplierSheet({
               </div>
               <AdvanceEntryCell
                 label={l}
-                list={k === ADVANCE_PAID_FIELD[0] ? PAID_NAMES_LIST : COLLECT_NAMES_LIST}
+                options={k === ADVANCE_PAID_FIELD[0] ? paidOptions : collectOptions}
                 lines={row.advances[k]}
                 editing={editing}
                 onAdd={(amount, party) => onAddEntry(row.supplier, newEntryField(k), amount, party)}
@@ -422,16 +499,6 @@ export function AdvanceSupplierSheet({
           </div>
         </div>
       </SectionEditProvider>
-      <datalist id={PAID_NAMES_LIST}>
-        {names.map((n) => (
-          <option key={n.name} value={n.name} />
-        ))}
-      </datalist>
-      <datalist id={COLLECT_NAMES_LIST}>
-        {owing.map((n) => (
-          <option key={n.name} value={n.name} label={`অগ্রিম বাকি ${bn(n.balance)}`} />
-        ))}
-      </datalist>
     </section>
   );
 }

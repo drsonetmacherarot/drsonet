@@ -192,6 +192,7 @@ export function managerReport(d: ReportData): Report {
     // আজকের বিবিধ is the বিক্রেতাদের হিসাব মোট বিবিধ (not typed).
     values.misc = sheet.miscTotal;
     // পুর্বের জের আদায় is the day's দাগ জমা (not typed).
+    values.advance_collect = r2(sheet.values["advance_collect"] ?? 0);
     values.old_collect = sumOf(dagCollect.get(date) ?? [], (e) => n(e.amount));
     const totals = calculateAdvanceDay(
       values,

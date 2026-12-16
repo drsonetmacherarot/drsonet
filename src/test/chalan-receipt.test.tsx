@@ -21,7 +21,12 @@ describe("printed chalan", () => {
     const text = container.textContent ?? "";
     expect(text).not.toContain("কমল");
     expect(text).not.toContain("খলিল");
-    expect([...container.querySelectorAll("th")].map((th) => th.textContent)).toEqual(["মাছের নাম", "ওজন", "দর", "টাকা"]);
+    expect([...container.querySelectorAll("th")].map((th) => th.textContent)).toEqual([
+      "মাছের নাম",
+      "ওজন",
+      "দর",
+      "টাকা",
+    ]);
     expect(text).toContain("নাম: মন্টু");
     expect(text).toContain("সিলভার");
   });

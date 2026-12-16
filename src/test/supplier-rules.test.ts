@@ -1,9 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { suppliersFrom, weightParts } from "@/lib/supplier";
-const c = (supplier_name: string, net: number, date = "2026-11-21") => ({ id: net + supplier_name, supplier_name, address: "", phone: "", date, gross: net + 100, expenses: 100, net, weight: 10 });
+const c = (supplier_name: string, net: number, date = "2026-11-21") => ({
+  id: net + supplier_name,
+  supplier_name,
+  address: "",
+  phone: "",
+  date,
+  gross: net + 100,
+  expenses: 100,
+  net,
+  weight: 10,
+});
 describe("সাপ্লাইয়ার খতিয়ান", () => {
   it("sums all chalans of the same supplier, ignoring spacing and digit style", () => {
-    const [s, ...rest] = suppliersFrom([c("আব্দুল করিম", 1000), c(" আব্দুল  করিম", 500), c("রহিম১", 50)].slice(0, 2));
+    const [s, ...rest] = suppliersFrom(
+      [c("আব্দুল করিম", 1000), c(" আব্দুল  করিম", 500), c("রহিম১", 50)].slice(0, 2),
+    );
     expect(rest).toHaveLength(0);
     expect(s).toMatchObject({ count: 2, net: 1500, gross: 1700, expenses: 200 });
   });

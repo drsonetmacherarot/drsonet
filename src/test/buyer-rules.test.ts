@@ -15,7 +15,11 @@ describe("পাইকারের খতিয়ান", () => {
   });
   it("accepts and trims manually entered buyer details", () => {
     expect(
-      buyerSchema.parse({ name: "  রতন (ভবানীপুর)  ", address: " ভবানীপুর ", phone: "০১৭০০০০০০০০" }),
+      buyerSchema.parse({
+        name: "  রতন (ভবানীপুর)  ",
+        address: " ভবানীপুর ",
+        phone: "০১৭০০০০০০০০",
+      }),
     ).toEqual({ name: "রতন (ভবানীপুর)", address: "ভবানীপুর", phone: "০১৭০০০০০০০০" });
   });
   it("keeps similar buyer names in separate ledgers", () => {

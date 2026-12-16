@@ -41,6 +41,7 @@ const data: ReportData = {
   dayEntries: [
     { date: "2026-12-02", field: "opening_cash", amount: 1000 },
     { date: "2026-12-02", field: "old_collect", amount: 999 },
+    { date: "2026-12-02", field: "advance_collect", amount: 888 },
   ],
   cashAdditions: [{ date: "2026-12-02", amount: 200 }],
   chalanCash: [{ date: "2026-12-02", amount: 50 }],
@@ -99,6 +100,8 @@ describe("sheet page tabs", () => {
     expect(t.col(day, "আজকের বিবিধ")).toBe(40);
     // পুর্বের জের আদায় = the day's দাগ জমা (200 + 100).
     expect(t.col(day, "পুর্বের জের আদায়")).toBe(300);
+    // অগ্রিম আদায় = the বিক্রেতাদের হিসাব অগ্রিম আদায় lines (none here), not the typed 888.
+    expect(t.col(day, "অগ্রিম আদায় (দিনের হিসাব)")).toBe(0);
     expect(t.col(day, "হাতে ক্যাশ")).toBe(1510);
   });
 
