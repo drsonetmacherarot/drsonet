@@ -1,13 +1,17 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { ArrowLeft, MapPin, Phone, Printer } from "lucide-react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { useState } from "react";
+import { toast } from "sonner";
+import { ArrowLeft, MapPin, Pencil, Phone, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Workspace } from "@/components/workspace";
+import { Workspace, useAccess } from "@/components/workspace";
+import { updateSupplier } from "@/lib/suppliers.functions";
+import { hiddenSuppliersOptions } from "@/lib/supplier-queries";
 import { chalanHead, chalansOptions } from "@/lib/chalan-queries";
 import { bn } from "@/lib/chalan-schema";
 import { supplierKey, suppliersFrom } from "@/lib/supplier";
 import { printPage } from "@/lib/android-bridge";
-import { hiddenSuppliersOptions } from "@/lib/supplier-queries";
 
 export const Route = createFileRoute("/_authenticated/supplier-ledger_/$name")({
   loader: ({ context }) => context.queryClient.ensureQueryData(chalansOptions),
@@ -21,6 +25,10 @@ function SupplierLedger() {
   const { data } = useSuspenseQuery(chalansOptions);
   const rows = data.filter((r) => supplierKey(r.supplier_name) === supplierKey(name));
   const s = suppliersFrom(rows)[0];
+  const { data: access } = useAccess();
+  const canEdit =
+    !!access?.isAdmin || !!access?.permissions.some((p) => p.module === "chalans" && p.can_edit);
+  const [editing, setEditing] = useState(false);
   const { data: hidden = [] } = useQuery(hiddenSuppliersOptions);
   if (hidden.includes(supplierKey(name)))
     return (
@@ -52,7 +60,16 @@ function SupplierLedger() {
           <Printer />
           প্রিন্ট
         </Button>
+        {canEdit && s && !editing && (
+          <Button variant="outline" className="print-hidden" onClick={() => setEditing(true)}>
+            <Pencil />
+            এডিট
+          </Button>
+        )}
       </div>
+      {editing && s && (
+        <SupplierEditor supplier={s} chalans={rows.length} onClose={() => setEditing(false)} />
+      )}
       <section className="mt-5 grid gap-4 rounded-lg border border-border bg-card p-5 sm:grid-cols-2">
         <div className="flex gap-3">
           <MapPin className="size-5 shrink-0 text-primary" />
@@ -112,5 +129,105 @@ function SupplierLedger() {
         </table>
       </div>
     </Workspace>
+  );
+}
+
+/** Change the supplier's নাম / ঠিকানা / ফোন on all of its chalans. */
+function SupplierEditor({
+  supplier,
+  chalans,
+  onClose,
+}: {
+  supplier: { name: string; address: string; phone: string };
+  chalans: number;
+  onClose: () => void;
+}) {
+  const save = useServerFn(updateSupplier);
+  const cache = useQueryClient();
+  const navigate = useNavigate();
+  const [name, setName] = useState(supplier.name);
+  const [address, setAddress] = useState(supplier.address);
+  const [phone, setPhone] = useState(supplier.phone);
+  const [busy, setBusy] = useState(false);
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!name.trim()) return void toast.error("সাপ্লাইয়ারের নাম দিন");
+    setBusy(true);
+    try {
+      const result = await save({ data: { oldName: supplier.name, name, address, phone } });
+      await cache.invalidateQueries({ queryKey: ["chalans"] });
+      void cache.invalidateQueries({ queryKey: ["chalan"] });
+      void cache.invalidateQueries({ queryKey: ["advance"] });
+      toast.success(`সাপ্লাইয়ারের তথ্য সংরক্ষণ হয়েছে (${bn(result.chalans)}টি চালানে)`);
+      if (result.recalculated > 0)
+        toast.warning(
+          `${bn(result.recalculated)}টি পুরনো চালানের পাকা টাকা বর্তমান নিয়মে নতুন করে হিসাব হয়েছে`,
+          { duration: 15000 },
+        );
+      onClose();
+      if (result.name !== supplier.name)
+        void navigate({
+          to: "/supplier-ledger/$name",
+          params: { name: result.name },
+          replace: true,
+        });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "সংরক্ষণ হয়নি");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form
+      onSubmit={submit}
+      className="print-hidden mt-5 grid gap-3 rounded-lg border border-primary/40 bg-card p-5 sm:grid-cols-3"
+    >
+      <label className="grid gap-1 text-sm">
+        নাম
+        <input
+          className="simple-input"
+          aria-label="সাপ্লাইয়ারের নাম"
+          maxLength={100}
+          value={name}
+          disabled={busy}
+          onChange={(e) => setName(e.target.value)}
+        />
+      </label>
+      <label className="grid gap-1 text-sm">
+        ঠিকানা
+        <input
+          className="simple-input"
+          aria-label="সাপ্লাইয়ারের ঠিকানা"
+          maxLength={300}
+          value={address}
+          disabled={busy}
+          onChange={(e) => setAddress(e.target.value)}
+        />
+      </label>
+      <label className="grid gap-1 text-sm">
+        ফোন
+        <input
+          className="simple-input"
+          aria-label="সাপ্লাইয়ারের ফোন"
+          inputMode="tel"
+          maxLength={30}
+          value={phone}
+          disabled={busy}
+          onChange={(e) => setPhone(e.target.value)}
+        />
+      </label>
+      <p className="text-xs text-muted-foreground sm:col-span-3">
+        এই সাপ্লাইয়ারের {bn(chalans)}টি চালানেই নাম, ঠিকানা ও ফোন বদলে যাবে; টাকার হিসাব একই থাকবে।
+        অন্য সাপ্লাইয়ারের নাম দিলে দুজন এক খতিয়ানে চলে যাবে।
+      </p>
+      <div className="flex gap-2 sm:col-span-3">
+        <Button type="submit" disabled={busy}>
+          {busy ? "সংরক্ষণ হচ্ছে…" : "সংরক্ষণ"}
+        </Button>
+        <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
+          বাতিল
+        </Button>
+      </div>
+    </form>
   );
 }
