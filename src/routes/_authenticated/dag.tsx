@@ -198,6 +198,13 @@ function DagPage() {
                       জমা
                     </span>
                   )}
+                  {access?.isAdmin && (
+                    <DeleteBuyerButton
+                      buyerId={row.buyerId}
+                      buyerName={nameOf.get(row.buyerId) ?? "পাইকার"}
+                      compact
+                    />
+                  )}
                 </td>
                 <td className="p-1 text-right">
                   {row.fresh ? (
@@ -325,6 +332,65 @@ function DagPage() {
         </SheetContent>
       </Sheet>
     </Workspace>
+  );
+}
+
+/**
+ * Owner only: removes a buyer from দাগ and the পাইকার list after a warning. Nothing is deleted from
+ * the database (hide_buyer sets hidden_at), so chalans, জমা and আয় ব্যয় stay as they are.
+ */
+function DeleteBuyerButton({
+  buyerId,
+  buyerName,
+  compact = false,
+  onDeleted,
+}: {
+  buyerId: string;
+  buyerName: string;
+  compact?: boolean;
+  onDeleted?: () => void;
+}) {
+  const hide = useServerFn(hideBuyer);
+  const cache = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  async function run() {
+    if (
+      !window.confirm(
+        `সতর্কতা: আপনি "${buyerName}" পাইকারকে ডিলিট করছেন।\n\nদাগ পেজ ও পাইকারের প্রোফাইল আর দেখা যাবে না। তার চালান, জমা ও আয় ব্যয়ের হিসাব অক্ষত থাকবে, কোনো টাকা কমবে না।\n\nনিশ্চিত করতে OK চাপুন।`,
+      )
+    )
+      return;
+    setBusy(true);
+    try {
+      await hide({ data: { id: buyerId } });
+      onDeleted?.();
+      await cache.invalidateQueries({ queryKey: ["dag"] });
+      void cache.invalidateQueries({ queryKey: ["buyers"] });
+      void cache.invalidateQueries({ queryKey: ["buyer"] });
+      toast.success(`${buyerName}-কে ডিলিট করা হয়েছে`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "ডিলিট করা যায়নি");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size={compact ? "sm" : "default"}
+      className={`text-destructive ${compact ? "ml-2 h-8 px-2 align-middle" : ""}`}
+      disabled={busy}
+      aria-label={`${buyerName} ডিলিট`}
+      title="পাইকার ডিলিট"
+      onClick={(event) => {
+        event.stopPropagation();
+        void run();
+      }}
+    >
+      <UserX />
+      {compact ? "ডিলিট" : "পাইকার ডিলিট"}
+    </Button>
   );
 }
 
@@ -618,7 +684,6 @@ function RowDetail({
   onDeleted: () => void;
 }) {
   const add = useServerFn(addPayment);
-  const hide = useServerFn(hideBuyer);
   const remove = useServerFn(deletePayment);
   const cache = useQueryClient();
   const [value, setValue] = useState("");
@@ -660,22 +725,6 @@ function RowDetail({
       toast.error(err instanceof Error ? err.message : "মুছা যায়নি");
     }
   }
-  async function deleteBuyer() {
-    if (
-      !window.confirm(
-        `${buyer.name}-কে মুছে ফেলবেন? দাগ ও পাইকারের তালিকায় আর দেখা যাবে না, তবে তার চালান, জমা ও আয় ব্যয়ের সব হিসাব যেমন আছে তেমনই থাকবে।`,
-      )
-    )
-      return;
-    try {
-      await hide({ data: { id: buyer.id } });
-      onDeleted();
-      await refresh();
-      toast.success(`${buyer.name}-কে মুছে ফেলা হয়েছে`);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "মুছে ফেলা যায়নি");
-    }
-  }
   const lines: Array<[string, number]> = [
     ["নতুন", row.fresh],
     ...Object.entries(row.old)
@@ -695,14 +744,7 @@ function RowDetail({
         <span className="flex flex-wrap gap-2">
           <BuyerDetailsEditor buyer={buyer} />
           {isAdmin && (
-            <Button
-              variant="outline"
-              className="text-destructive"
-              onClick={() => void deleteBuyer()}
-            >
-              <UserX />
-              পাইকার মুছুন
-            </Button>
+            <DeleteBuyerButton buyerId={buyer.id} buyerName={buyer.name} onDeleted={onDeleted} />
           )}
         </span>
       </div>
