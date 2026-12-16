@@ -178,6 +178,10 @@ export function AdvanceDayClosing({
           </div>
         )}
       </div>
+      <p className="print-hidden mt-2 text-sm text-muted-foreground">
+        ঘরে টাকা লিখে বাইরে ক্লিক করলে সংরক্ষণ হয়। পরে বদলাতে ঘরে চাপ দিয়ে নতুন টাকা লিখুন, একইভাবে
+        সংরক্ষণ হবে।
+      </p>
       <div className="mt-4">
         {manualRow("opening_cash")}
         {manualRow(
