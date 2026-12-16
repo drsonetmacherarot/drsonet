@@ -1,6 +1,6 @@
 import { useState, type KeyboardEvent } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
-import { SectionEditButton } from "./section-edit";
+import { SectionEditButton, SectionLocked, useLockedBox } from "./section-edit";
 import { toast } from "sonner";
 import {
   ADVANCE_MISC_FIELDS,
@@ -75,38 +75,34 @@ function AdvanceEntryCell({
   };
   return (
     <div className="flex flex-col gap-1">
-      {editing && (
-        <>
-          <input
-            aria-label={label}
-            inputMode="decimal"
-            className="simple-input px-2 py-1 text-right"
-            placeholder="টাকা"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            onKeyDown={onKeyDown}
-          />
-          <input
-            aria-label={`${label} সাপ্লাইয়ারের নাম`}
-            list={list}
-            autoComplete="off"
-            className="simple-input px-2 py-1"
-            placeholder="সাপ্লাইয়ারের নাম"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={onKeyDown}
-          />
-          <button
-            type="button"
-            disabled={busy}
-            className="rounded-md bg-primary px-2 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60"
-            aria-label={`${label} ইনপুট`}
-            onClick={() => void submit()}
-          >
-            {busy ? "সংরক্ষণ হচ্ছে…" : "ইনপুট"}
-          </button>
-        </>
-      )}
+      <input
+        aria-label={label}
+        inputMode="decimal"
+        className="simple-input px-2 py-1 text-right"
+        placeholder="টাকা"
+        value={amount}
+        onChange={(e) => setAmount(e.target.value)}
+        onKeyDown={onKeyDown}
+      />
+      <input
+        aria-label={`${label} সাপ্লাইয়ারের নাম`}
+        list={list}
+        autoComplete="off"
+        className="simple-input px-2 py-1"
+        placeholder="সাপ্লাইয়ারের নাম"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={onKeyDown}
+      />
+      <button
+        type="button"
+        disabled={busy}
+        className="rounded-md bg-primary px-2 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60"
+        aria-label={`${label} ইনপুট`}
+        onClick={() => void submit()}
+      >
+        {busy ? "সংরক্ষণ হচ্ছে…" : "ইনপুট"}
+      </button>
       {lines.length > 0 ? (
         <ul
           className="mt-1 space-y-0.5 text-sm text-muted-foreground"
@@ -124,9 +120,7 @@ function AdvanceEntryCell({
             />
           ))}
         </ul>
-      ) : (
-        !editing && <p className="text-sm text-muted-foreground">কোনো লেনদেন নেই</p>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -258,12 +252,14 @@ function AmountInput({
   onCommit: (amount: number) => void;
   autoFocus?: boolean;
 }) {
+  const { lockClass, ...lock } = useLockedBox(value !== 0);
   return (
     <input
       key={value}
+      {...lock}
       aria-label={label}
       inputMode="decimal"
-      className="simple-input w-24 px-1 py-1 text-right"
+      className={`simple-input w-24 px-1 py-1 text-right${lockClass}`}
       placeholder="০"
       autoFocus={autoFocus}
       defaultValue={value ? String(value) : ""}
@@ -313,11 +309,12 @@ export function AdvanceSupplierSheet({
         <SectionEditButton editing={editing} onChange={setEditing} section="বিক্রেতাদের হিসাব" />
       </div>
       <p className="mt-1 text-sm text-muted-foreground">
-        বদলাতে "এডিট" চাপুন, শেষে "সংরক্ষণ"। দিনের হিসাব উপর থেকে নিচে; ঘরগুলো লিখে ঘরের বাইরে ক্লিক
-        করলে সংরক্ষণ হবে। অগ্রিম প্রদান ও অগ্রিম আদায়ে টাকা ও সাপ্লাইয়ারের নাম লিখে "ইনপুট" চাপুন
-        — অগ্রিম খাতায় যোগ হবে এবং ঘর ফাঁকা হয়ে নতুন লেনদেন লেখা যাবে।
+        নতুন টাকা সরাসরি লেখা যায়; আগে লেখা টাকা বা অগ্রিমের লাইন বদলাতে/মুছতে "এডিট" চাপুন, শেষে
+        "সংরক্ষণ"। দিনের হিসাব উপর থেকে নিচে; ঘরগুলো লিখে ঘরের বাইরে ক্লিক করলে সংরক্ষণ হবে। অগ্রিম
+        প্রদান ও অগ্রিম আদায়ে টাকা ও সাপ্লাইয়ারের নাম লিখে "ইনপুট" চাপুন — অগ্রিম খাতায় যোগ হবে
+        এবং ঘর ফাঁকা হয়ে নতুন লেনদেন লেখা যাবে।
       </p>
-      <fieldset className="section-lock" disabled={!editing}>
+      <SectionLocked.Provider value={!editing}>
         <div className="mt-4 grid gap-4 md:grid-cols-2">
           {ADVANCE_NAMED_FIELDS.map(([k, l]) => (
             <div key={k} className="rounded-lg border border-border p-3" data-advance-card={k}>
@@ -372,22 +369,20 @@ export function AdvanceSupplierSheet({
                     }}
                   />
                 ))}
-                {editing && (
-                  <button
-                    type="button"
-                    className="inline-flex items-center justify-center gap-1 rounded-md border border-dashed px-2 py-1 text-xs text-primary"
-                    aria-label="বক্সিস যোগ করুন"
-                    onClick={() =>
-                      setPending((p) => ({
-                        ...p,
-                        [row.supplier]: [...(p[row.supplier] ?? []), newBoxysField()],
-                      }))
-                    }
-                  >
-                    <Plus size={14} />
-                    বক্সিস
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className="inline-flex items-center justify-center gap-1 rounded-md border border-dashed px-2 py-1 text-xs text-primary"
+                  aria-label="বক্সিস যোগ করুন"
+                  onClick={() =>
+                    setPending((p) => ({
+                      ...p,
+                      [row.supplier]: [...(p[row.supplier] ?? []), newBoxysField()],
+                    }))
+                  }
+                >
+                  <Plus size={14} />
+                  বক্সিস
+                </button>
               </div>
             </div>
             {otherMisc.map(([k, l]) => (
@@ -407,7 +402,7 @@ export function AdvanceSupplierSheet({
             ))}
           </div>
         </div>
-      </fieldset>
+      </SectionLocked.Provider>
       <datalist id={PAID_NAMES_LIST}>
         {names.map((n) => (
           <option key={n.name} value={n.name} />

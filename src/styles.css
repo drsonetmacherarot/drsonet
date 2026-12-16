@@ -925,19 +925,8 @@ table[data-no-stack] td {
   }
 }
 
-/* ম্যানাজার sections before "এডিট": boxes read as plain figures. */
-fieldset.section-lock {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-fieldset.section-lock:disabled .simple-input {
-  background: transparent;
-  border-color: transparent;
-  box-shadow: none;
-  color: inherit;
-  -webkit-text-fill-color: currentColor;
-  opacity: 1;
+/* ম্যানাজার: a saved figure stays put until "এডিট" (empty boxes can still be filled in). */
+.simple-input.locked-value {
+  background: var(--muted);
   cursor: default;
 }

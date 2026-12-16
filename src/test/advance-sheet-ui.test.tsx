@@ -16,10 +16,9 @@ describe("বিক্রেতাদের হিসাব sheet", () => {
     for (const h of ["বিক্রেতার নাম", "কাঁচা দাম", "পাকা দাম"])
       expect(screen.queryByText(h)).toBeNull();
 
-    // View-only until এডিট: nothing can be typed or added.
-    expect(screen.getByLabelText("গ্রামীণ")).toBeDisabled();
-    expect(screen.queryByRole("button", { name: "বক্সিস যোগ করুন" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "বিক্রেতাদের হিসাব এডিট" }));
+    // Before এডিট: empty boxes can be filled in, a saved figure cannot be changed.
+    expect(screen.getByLabelText("গ্রামীণ")).not.toHaveAttribute("readonly");
+    expect(screen.getByLabelText("বক্সিস 1")).toHaveAttribute("readonly");
 
     fireEvent.click(screen.getByRole("button", { name: "বক্সিস যোগ করুন" }));
     fireEvent.click(screen.getByRole("button", { name: "বক্সিস যোগ করুন" }));
@@ -34,6 +33,8 @@ describe("বিক্রেতাদের হিসাব sheet", () => {
     fireEvent.blur(cash);
     expect(onSave).toHaveBeenCalledWith("দৈনিক", "grameen", 1000);
     expect(screen.getByLabelText("বক্সিস 1")).toHaveValue("50");
+    fireEvent.click(screen.getByRole("button", { name: "বিক্রেতাদের হিসাব এডিট" }));
+    expect(screen.getByLabelText("বক্সিস 1")).not.toHaveAttribute("readonly");
   });
 
   it("puts অগ্রিম প্রদান next to অগ্রিম আদায় and adds a line with the ইনপুট button", async () => {
@@ -62,7 +63,6 @@ describe("বিক্রেতাদের হিসাব sheet", () => {
     expect(screen.getByLabelText("অগ্রিম প্রদান তালিকা")).toHaveTextContent("king");
     expect(screen.getByLabelText("অগ্রিম প্রদান তালিকা")).toHaveTextContent("৳১০,০০০");
 
-    fireEvent.click(screen.getByRole("button", { name: "বিক্রেতাদের হিসাব এডিট" }));
     const opts = (id: string) =>
       [...container.querySelectorAll(`#${id} option`)].map((o) => o.getAttribute("value"));
     expect(opts("advance-paid-names")).toEqual(["করিম", "জব্বার"]);
