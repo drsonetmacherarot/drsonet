@@ -7,6 +7,7 @@ import { Workspace } from "@/components/workspace";
 import { AdvanceDayClosing } from "@/components/advance-day-closing";
 import { SalarySheet } from "@/components/salary-sheet";
 import { AdvanceSupplierSheet } from "@/components/advance-supplier-sheet";
+import { buildDaySheetRow } from "@/lib/advance";
 import { chalanHead } from "@/lib/chalan-queries";
 import { dhakaDate } from "@/lib/chalan-schema";
 import {
@@ -104,6 +105,7 @@ function Advance() {
         onDateChange={changeDate}
         entries={data.day}
         chalanCash={data.chalanCash}
+        miscTotal={buildDaySheetRow(data.manual).miscTotal}
         cashAdditions={data.cashAdditions}
         cashAdditionsTotal={data.cashAdditionsTotal}
         onAddCash={(amount) =>

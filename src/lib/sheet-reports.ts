@@ -185,6 +185,8 @@ export function managerReport(d: ReportData): Report {
     for (const e of day.get(date) ?? []) {
       if (e.field in values) values[e.field as keyof AdvanceDayValues] = n(e.amount);
     }
+    // আজকের বিবিধ is the বিক্রেতাদের হিসাব মোট বিবিধ (not typed).
+    values.misc = sheet.miscTotal;
     const totals = calculateAdvanceDay(
       values,
       sumOf(cash.get(date) ?? [], (e) => n(e.amount)),

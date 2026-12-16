@@ -69,6 +69,7 @@ export function AdvanceDayClosing({
   entries,
   onSave,
   chalanCash = 0,
+  miscTotal = 0,
   cashAdditions,
   cashAdditionsTotal,
   onAddCash,
@@ -81,6 +82,8 @@ export function AdvanceDayClosing({
   entries: Entry[];
   onSave: (field: AdvanceDayField, amount: number) => void;
   chalanCash?: number;
+  /** বিক্রেতাদের হিসাবের মোট বিবিধ: আজকের বিবিধ is this total, not typed. */
+  miscTotal?: number;
   cashAdditions: Array<{ id: string; amount: number }>;
   cashAdditionsTotal: number;
   onAddCash: (amount: number) => Promise<unknown>;
@@ -96,6 +99,7 @@ export function AdvanceDayClosing({
   const values = Object.fromEntries(
     ADVANCE_DAY_FIELDS.map(([field]) => [field, parseAdvanceAmount(rawValue(field)) ?? 0]),
   ) as AdvanceDayValues;
+  values.misc = miscTotal;
   const totals = calculateAdvanceDay(values, chalanCash);
   const additionsTotal = cashAdditionsTotal;
   const cashInHand = cashWithCollections(totals.cashInHand, additionsTotal);
@@ -195,7 +199,17 @@ export function AdvanceDayClosing({
         {manualRow("debt_payment")}
         <CalculatedRow label="ধার পরিশোধের পর" value={totals.afterDebt} />
         {manualRow("purchase")}
-        {manualRow("misc")}
+        <div className="flex flex-wrap items-center justify-between gap-2 py-2">
+          <span className="font-medium">
+            আজকের বিবিধ{" "}
+            <span className="text-xs font-normal text-muted-foreground">
+              (বিক্রেতাদের হিসাবের মোট বিবিধ থেকে আপনা-আপনি)
+            </span>
+          </span>
+          <span className="whitespace-nowrap font-semibold" aria-label="আজকের বিবিধ">
+            ৳ {bn(miscTotal)}/-
+          </span>
+        </div>
         <div className="border-t border-dashed py-4">
           <div className="mb-3 font-bold">হাতে ক্যাশ</div>
           <div className="flex flex-wrap items-center gap-2 text-sm sm:text-base">

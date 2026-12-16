@@ -87,7 +87,9 @@ describe("sheet page tabs", () => {
     expect(t.col(day, "অগ্রিম প্রদান")).toBe(300);
     expect(t.col(day, "অগ্রিম প্রদান — নাম")).toBe("করিম ৳300");
     expect(t.col(day, "আজকের নগদ বিক্রি")).toBe(50);
-    expect(t.col(day, "হাতে ক্যাশ")).toBe(1250);
+    // আজকের বিবিধ = মোট বিবিধ (নাস্তা 40), taken off the cash.
+    expect(t.col(day, "আজকের বিবিধ")).toBe(40);
+    expect(t.col(day, "হাতে ক্যাশ")).toBe(1210);
   });
 
   it("অগ্রিম খাতা: totals and each name's running balance", () => {
