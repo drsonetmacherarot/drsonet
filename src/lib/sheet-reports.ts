@@ -12,7 +12,7 @@ import {
   buildDaySheetRow,
   calculateAdvanceDay,
 } from "./advance";
-import { cashWithCollections } from "./chalan-cash";
+import { cashWithCollections, isCashSale } from "./chalan-cash";
 import { computeDag, type DagEntry, normalizeBuyerName, oldSlots, OLD_SLOTS } from "./dag";
 import { CHALAN_COLUMNS, type ExpenseMonthData, expenseCells, MANUAL_COLUMNS } from "./expenses";
 import { suppliersFrom, weightParts } from "./supplier";
@@ -53,8 +53,8 @@ export type ReportData = {
   cashAdditions: Array<{ date: string; amount: Num }>;
   /** Payments taken on chalans (চালান থেকে নগদ), the ম্যানাজার page's নগদ বিক্রি. */
   chalanCash: Array<{ date: string; amount: Num }>;
-  /** দাগ জমা (not on a chalan): the day's পুর্বের জের আদায়. */
-  dagCollect: Array<{ date: string; amount: Num }>;
+  /** দাগ জমা (not on a chalan): ticked নগদ বিক্রি → নগদ বিক্রি, the rest → পুর্বের জের আদায়. */
+  dagCollect: Array<{ date: string; amount: Num; note?: string | null }>;
   salary: Array<{ date: string; amount: Num }>;
   buyers: Array<{ id: string; name: string; address: string; phone: string; active: boolean }>;
   /** dag_entries for every date (charge already has অফেরতযোগ্য taken off). */
@@ -193,10 +193,18 @@ export function managerReport(d: ReportData): Report {
     values.misc = sheet.miscTotal;
     // পুর্বের জের আদায় is the day's দাগ জমা (not typed).
     values.advance_collect = r2(sheet.values["advance_collect"] ?? 0);
-    values.old_collect = sumOf(dagCollect.get(date) ?? [], (e) => n(e.amount));
+    const dagDay = dagCollect.get(date) ?? [];
+    values.old_collect = sumOf(
+      dagDay.filter((e) => !isCashSale(e.note)),
+      (e) => n(e.amount),
+    );
     const totals = calculateAdvanceDay(
       values,
-      sumOf(cash.get(date) ?? [], (e) => n(e.amount)),
+      sumOf(cash.get(date) ?? [], (e) => n(e.amount)) +
+        sumOf(
+          dagDay.filter((e) => isCashSale(e.note)),
+          (e) => n(e.amount),
+        ),
     );
     const added = sumOf(additions.get(date) ?? [], (e) => n(e.amount));
     const inHand = cashWithCollections(totals.cashInHand, added);

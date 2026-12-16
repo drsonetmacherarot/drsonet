@@ -196,7 +196,7 @@ async function loadReportData(db: Admin, rpc: Rpc): Promise<ReportData> {
     ),
     all((a, b) => db.from("advance_cash_additions").select("date,amount").order("id").range(a, b)),
     all((a, b) =>
-      db.from("buyer_payments").select("date,amount,chalan_id").order("id").range(a, b),
+      db.from("buyer_payments").select("date,amount,chalan_id,note").order("id").range(a, b),
     ),
     all((a, b) => db.from("salary_entries").select("date,amount").order("id").range(a, b)),
     all((a, b) => db.from("buyers").select("id,name,address,phone,active").order("id").range(a, b)),
