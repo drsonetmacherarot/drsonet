@@ -376,6 +376,8 @@ function QuickPayment({
         cache.invalidateQueries({ queryKey: ["dag"] }),
         cache.invalidateQueries({ queryKey: ["buyers"] }),
         cache.invalidateQueries({ queryKey: ["buyer"] }),
+        // দাগ জমা feeds পুরো দিনের হিসাব পুর্বের জের আদায়.
+        cache.invalidateQueries({ queryKey: ["advance"] }),
       ]);
       toast.success("জমা যোগ হয়েছে");
     } catch (err) {

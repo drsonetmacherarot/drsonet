@@ -1,6 +1,13 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
+import {
+  SectionEditButton,
+  SectionEditProvider,
+  useLockedBox,
+  useSectionChange,
+  useSectionEdit,
+} from "./section-edit";
 import { parseAdvanceAmount } from "@/lib/advance";
 import { bn } from "@/lib/chalan-schema";
 import { buildSalaryMonth, parseAttendance, salarySlots } from "@/lib/salary";
@@ -32,19 +39,24 @@ function CellInput({
   numeric?: boolean;
   onCommit: (value: string) => void;
 }) {
+  const { lockClass, ...lock } = useLockedBox(value.trim() !== "");
+  const noteChange = useSectionChange();
   return (
     <input
       key={value}
+      {...lock}
       aria-label={label}
       inputMode={numeric ? "decimal" : undefined}
-      className={`simple-input px-1 py-1 ${numeric ? "text-right" : ""} ${className}`}
+      className={`simple-input px-1 py-1 ${numeric ? "text-right" : ""} ${className}${lockClass}`}
       placeholder={placeholder}
       defaultValue={value}
       onKeyDown={(e) => {
         if (e.key === "Enter") e.currentTarget.blur();
       }}
       onBlur={(e) => {
-        if (e.target.value.trim() !== value) onCommit(e.target.value);
+        if (e.target.value.trim() === value) return;
+        noteChange();
+        onCommit(e.target.value);
       }}
     />
   );
@@ -179,6 +191,7 @@ export function SalaryTable({
 /** ম্যানাজার বেতন section for the month of the chosen date; the day totals feed আয় ব্যয় বেতন. */
 export function SalarySheet({ month }: { month: string }) {
   const qc = useQueryClient();
+  const edit = useSectionEdit("বেতন", month);
   const { data, error, isLoading } = useQuery(salaryOptions(month));
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ["salary"] });
@@ -205,24 +218,32 @@ export function SalarySheet({ month }: { month: string }) {
         <h2 id="salary-sheet-title" className="text-xl font-bold text-primary">
           বেতন — {title}
         </h2>
+        <SectionEditButton editing={edit.editing} onChange={edit.onChange} section="বেতন" />
       </div>
       <p className="mt-1 text-sm text-muted-foreground">
         বাম কলামে কর্মচারীর নাম লিখুন (সব মাসে একই থাকবে), উপরে মাসের তারিখ — তারিখ দেখতে ডান-বামে
-        সরান। প্রতিদিনের বেতন ও অ্যাটেনডেন্স লিখে ঘরের বাইরে ক্লিক করলে সংরক্ষণ হবে; পরে বদলাতে ঘরে চাপ দিয়ে নতুন সংখ্যা লিখুন। দিনের
-        মোট আয় ব্যয় পেজের বেতন কলামে যাবে।
+        সরান। প্রতিদিনের বেতন ও অ্যাটেনডেন্স লিখে ঘরের বাইরে ক্লিক করলে সংরক্ষণ হবে এবং ঘরটি লক হয়ে
+        যাবে; আগে লেখা ঘর বদলাতে "এডিট" চাপুন, শেষে "সংরক্ষণ" — দুটোই কার্যক্রম পেজে লেখা থাকে।
+        দিনের মোট আয় ব্যয় পেজের বেতন কলামে যাবে।
       </p>
       {error ? (
         <p className="mt-4 text-destructive">{error.message}</p>
       ) : isLoading || !data ? (
         <p className="mt-4 text-muted-foreground">লোড হচ্ছে…</p>
       ) : (
-        <SalaryTable
-          month={month}
-          data={data}
-          onName={(slot, name) => nameMut.mutateAsync({ data: { slot, name } })}
-          onAmount={(date, slot, amount) => amountMut.mutateAsync({ data: { date, slot, amount } })}
-          onAttendance={(date, change) => attendanceMut.mutateAsync({ data: { date, ...change } })}
-        />
+        <SectionEditProvider value={edit.state}>
+          <SalaryTable
+            month={month}
+            data={data}
+            onName={(slot, name) => nameMut.mutateAsync({ data: { slot, name } })}
+            onAmount={(date, slot, amount) =>
+              amountMut.mutateAsync({ data: { date, slot, amount } })
+            }
+            onAttendance={(date, change) =>
+              attendanceMut.mutateAsync({ data: { date, ...change } })
+            }
+          />
+        </SectionEditProvider>
       )}
     </section>
   );

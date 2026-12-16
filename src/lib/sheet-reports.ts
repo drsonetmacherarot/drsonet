@@ -53,6 +53,8 @@ export type ReportData = {
   cashAdditions: Array<{ date: string; amount: Num }>;
   /** Payments taken on chalans (চালান থেকে নগদ), the ম্যানাজার page's নগদ বিক্রি. */
   chalanCash: Array<{ date: string; amount: Num }>;
+  /** দাগ জমা (not on a chalan): the day's পুর্বের জের আদায়. */
+  dagCollect: Array<{ date: string; amount: Num }>;
   salary: Array<{ date: string; amount: Num }>;
   buyers: Array<{
     id: string;
@@ -143,12 +145,14 @@ export function managerReport(d: ReportData): Report {
   const day = groupBy(d.dayEntries, (e) => e.date);
   const additions = groupBy(d.cashAdditions, (e) => e.date);
   const cash = groupBy(d.chalanCash, (e) => e.date);
+  const dagCollect = groupBy(d.dagCollect, (e) => e.date);
   const salary = groupBy(d.salary, (e) => e.date);
   const dates = newestFirst([
     ...entries.keys(),
     ...day.keys(),
     ...additions.keys(),
     ...cash.keys(),
+    ...dagCollect.keys(),
     ...salary.keys(),
   ]);
   const misc = ADVANCE_MISC_FIELDS;
@@ -194,6 +198,8 @@ export function managerReport(d: ReportData): Report {
     }
     // আজকের বিবিধ is the বিক্রেতাদের হিসাব মোট বিবিধ (not typed).
     values.misc = sheet.miscTotal;
+    // পুর্বের জের আদায় is the day's দাগ জমা (not typed).
+    values.old_collect = sumOf(dagCollect.get(date) ?? [], (e) => n(e.amount));
     const totals = calculateAdvanceDay(
       values,
       sumOf(cash.get(date) ?? [], (e) => n(e.amount)),

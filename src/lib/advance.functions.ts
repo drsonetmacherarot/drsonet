@@ -34,12 +34,26 @@ export const getAdvance = createServerFn({ method: "GET" })
       context.supabase.rpc("manager_cash_addition_total", { _date: data.date }),
       context.supabase.rpc("advance_name_suggestions", { _date: data.date }),
     ]);
+    // পুর্বের জের আদায় = that day's দাগ জমা (payments not made on a chalan). Read with the service
+    // role: a manager may see the ম্যানাজার page without the দাগ permission.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const dagPayments = await supabaseAdmin
+      .from("buyer_payments")
+      .select("buyer_id,amount")
+      .eq("date", data.date)
+      .is("chalan_id", null)
+      .limit(10000);
+    if (dagPayments.error) throw new Error("দাগের জমা পাওয়া যায়নি");
     if (ent.error || day.error || cash.error || additions.error || additionsTotal.error)
       throw new Error("অগ্রিম দেখার অনুমতি নেই অথবা তথ্য পাওয়া যায়নি");
     return {
       cashAdditions: additions.data.map((entry) => ({ ...entry, amount: Number(entry.amount) })),
       cashAdditionsTotal: Number(additionsTotal.data),
       chalanCash: Number(cash.data),
+      dagCollect: {
+        amount: dagPayments.data.reduce((sum, p) => sum + Number(p.amount), 0),
+        buyers: new Set(dagPayments.data.map((p) => p.buyer_id)).size,
+      },
       // Supplier names for the অগ্রিম প্রদান / আদায় name boxes, with the advance still outstanding.
       names: names.error
         ? []
@@ -203,5 +217,39 @@ export const updateAdvanceLedgerEntry = createServerFn({ method: "POST" })
       .eq("id", data.id)
       .select("id");
     if (error || !updated?.length) throw new Error("এডিট সংরক্ষণ হয়নি অথবা অনুমতি নেই");
+    return { ok: true };
+  });
+
+const EDIT_SECTIONS = {
+  "বিক্রেতাদের হিসাব": "advance_entries",
+  "পুরো দিনের হিসাব": "advance_day_entries",
+  বেতন: "salary_entries",
+} as const;
+export type EditSection = keyof typeof EDIT_SECTIONS;
+
+/** কার্যক্রম line for a ম্যানাজার section's "এডিট" / "সংরক্ষণ" press. */
+export const logSectionEdit = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    z.object({
+      section: z.enum(Object.keys(EDIT_SECTIONS) as [EditSection, ...EditSection[]]),
+      // The day shown, or the বেতন month.
+      period: z.string().regex(/^\d{4}-\d{2}(-\d{2})?$/),
+      step: z.enum(["edit", "save"]),
+      changes: z.number().int().min(0).max(100000),
+    }),
+  )
+  .handler(async ({ context, data }) => {
+    await assertCanView(context.supabase, ["advances"], "ম্যানাজার পেজ দেখার অনুমতি নেই");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const changed =
+      data.changes > 0 ? `${data.changes}টি ঘর বদলানো হয়েছে` : "কোনো ঘর বদলানো হয়নি";
+    const { error } = await supabaseAdmin.from("activity_log").insert({
+      user_id: context.userId,
+      action: `${data.section} ${data.step === "edit" ? "এডিট শুরু" : "সংরক্ষণ"}`,
+      table_name: EDIT_SECTIONS[data.section],
+      details: data.step === "edit" ? data.period : `${data.period} — ${changed}`,
+    });
+    if (error) throw new Error("কার্যক্রমে লেখা যায়নি");
     return { ok: true };
   });

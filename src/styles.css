@@ -924,3 +924,9 @@ table[data-no-stack] td {
     display: none !important;
   }
 }
+
+/* ম্যানাজার: a saved figure stays put until "এডিট" (empty boxes can still be filled in). */
+.simple-input.locked-value {
+  background: var(--muted);
+  cursor: default;
+}

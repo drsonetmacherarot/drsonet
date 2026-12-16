@@ -165,7 +165,7 @@ async function loadReportData(db: Admin, rpc: Rpc): Promise<ReportData> {
     advanceEntries,
     dayEntries,
     cashAdditions,
-    chalanCash,
+    payments,
     salary,
     buyers,
     nonrefundable,
@@ -196,12 +196,7 @@ async function loadReportData(db: Admin, rpc: Rpc): Promise<ReportData> {
     ),
     all((a, b) => db.from("advance_cash_additions").select("date,amount").order("id").range(a, b)),
     all((a, b) =>
-      db
-        .from("buyer_payments")
-        .select("date,amount")
-        .not("chalan_id", "is", null)
-        .order("id")
-        .range(a, b),
+      db.from("buyer_payments").select("date,amount,chalan_id").order("id").range(a, b),
     ),
     all((a, b) => db.from("salary_entries").select("date,amount").order("id").range(a, b)),
     all((a, b) =>
@@ -226,7 +221,9 @@ async function loadReportData(db: Admin, rpc: Rpc): Promise<ReportData> {
     advanceEntries,
     dayEntries,
     cashAdditions,
-    chalanCash,
+    // Paid on a chalan → আজকের নগদ বিক্রি; paid on the দাগ page → পুর্বের জের আদায়.
+    chalanCash: payments.filter((p) => p.chalan_id !== null),
+    dagCollect: payments.filter((p) => p.chalan_id === null),
     salary,
     buyers,
     nonrefundable,

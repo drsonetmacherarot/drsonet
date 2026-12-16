@@ -137,4 +137,24 @@ describe("বিক্রেতাদের হিসাব অগ্রিম l
     fireEvent.click(screen.getByRole("button", { name: "করিম অগ্রিম প্রদান মুছুন" }));
     expect(onRemoveEntry).toHaveBeenCalledWith("দৈনিক", "advance_paid:00mj4abc12");
   });
+
+  it("locks a saved box until এডিট and unlocks it again after সংরক্ষণ", () => {
+    const onSave = vi.fn().mockResolvedValue({ ok: true });
+    render(
+      <AdvanceSupplierSheet
+        entries={[{ supplier: "দৈনিক", field: "grameen", amount: 300 }]}
+        onSave={onSave}
+      />,
+    );
+    expect(screen.getByLabelText("গ্রামীণ")).toHaveAttribute("readonly");
+    // An empty box can be filled in without এডিট.
+    expect(screen.getByLabelText("তেল")).not.toHaveAttribute("readonly");
+    fireEvent.click(screen.getByRole("button", { name: "বিক্রেতাদের হিসাব এডিট" }));
+    const box = screen.getByLabelText("গ্রামীণ");
+    expect(box).not.toHaveAttribute("readonly");
+    fireEvent.change(box, { target: { value: "350" } });
+    fireEvent.click(screen.getByRole("button", { name: "বিক্রেতাদের হিসাব সংরক্ষণ" }));
+    fireEvent.blur(box);
+    expect(onSave).toHaveBeenCalledWith("দৈনিক", "grameen", 350);
+  });
 });
