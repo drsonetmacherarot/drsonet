@@ -205,3 +205,37 @@ export const updateAdvanceLedgerEntry = createServerFn({ method: "POST" })
     if (error || !updated?.length) throw new Error("এডিট সংরক্ষণ হয়নি অথবা অনুমতি নেই");
     return { ok: true };
   });
+
+const EDIT_SECTIONS = {
+  "বিক্রেতাদের হিসাব": "advance_entries",
+  "পুরো দিনের হিসাব": "advance_day_entries",
+  বেতন: "salary_entries",
+} as const;
+export type EditSection = keyof typeof EDIT_SECTIONS;
+
+/** কার্যক্রম line for a ম্যানাজার section's "এডিট" / "সংরক্ষণ" press. */
+export const logSectionEdit = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    z.object({
+      section: z.enum(Object.keys(EDIT_SECTIONS) as [EditSection, ...EditSection[]]),
+      // The day shown, or the বেতন month.
+      period: z.string().regex(/^\d{4}-\d{2}(-\d{2})?$/),
+      step: z.enum(["edit", "save"]),
+      changes: z.number().int().min(0).max(100000),
+    }),
+  )
+  .handler(async ({ context, data }) => {
+    await assertCanView(context.supabase, ["advances"], "ম্যানাজার পেজ দেখার অনুমতি নেই");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const changed =
+      data.changes > 0 ? `${data.changes}টি ঘর বদলানো হয়েছে` : "কোনো ঘর বদলানো হয়নি";
+    const { error } = await supabaseAdmin.from("activity_log").insert({
+      user_id: context.userId,
+      action: `${data.section} ${data.step === "edit" ? "এডিট শুরু" : "সংরক্ষণ"}`,
+      table_name: EDIT_SECTIONS[data.section],
+      details: data.step === "edit" ? data.period : `${data.period} — ${changed}`,
+    });
+    if (error) throw new Error("কার্যক্রমে লেখা যায়নি");
+    return { ok: true };
+  });

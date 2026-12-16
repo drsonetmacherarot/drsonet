@@ -7,6 +7,12 @@ import { cashWithCollections } from "@/lib/chalan-cash";
 import { Printer } from "lucide-react";
 import { Button } from "./ui/button";
 import { printPage } from "@/lib/android-bridge";
+import {
+  SectionEditButton,
+  SectionEditProvider,
+  useLockedBox,
+  useSectionEdit,
+} from "./section-edit";
 
 type Entry = { field: string; amount: number };
 
@@ -14,17 +20,21 @@ type DayInputProps = {
   field: AdvanceDayField;
   label: string;
   value: string;
+  /** A saved figure: read-only until "এডিট". */
+  hasValue: boolean;
   onChange: (field: AdvanceDayField, value: string) => void;
   onCommit: (field: AdvanceDayField, value: string) => void;
 };
 
-function DayInput({ field, label, value, onChange, onCommit }: DayInputProps) {
+function DayInput({ field, label, value, hasValue, onChange, onCommit }: DayInputProps) {
+  const { lockClass, ...lock } = useLockedBox(hasValue);
   return (
     <input
       id={`day-${field}`}
+      {...lock}
       aria-label={label}
       inputMode="decimal"
-      className={`simple-input w-36 max-w-full px-2 py-1.5 text-right`}
+      className={`simple-input w-36 max-w-full px-2 py-1.5 text-right${lockClass}`}
       placeholder="০"
       value={value}
       onChange={(event) => onChange(field, event.target.value)}
@@ -94,6 +104,7 @@ export function AdvanceDayClosing({
   const [drafts, setDrafts] = useState<Partial<Record<AdvanceDayField, string>>>({});
   const [newCash, setNewCash] = useState("");
   const [adding, setAdding] = useState(false);
+  const edit = useSectionEdit("পুরো দিনের হিসাব", date ?? "");
   const rawValue = (field: AdvanceDayField) =>
     drafts[field] ?? (stored[field] ? String(stored[field]) : "");
   const values = Object.fromEntries(
@@ -124,7 +135,9 @@ export function AdvanceDayClosing({
   const commit = (field: AdvanceDayField, raw: string) => {
     const value = parseAdvanceAmount(raw);
     if (value === null) return void toast.error("সঠিক অঙ্ক দিন");
-    if (value !== (stored[field] ?? 0)) onSave(field, value);
+    if (value === (stored[field] ?? 0)) return;
+    edit.state.noteChange();
+    onSave(field, value);
   };
   const inputProps = { onChange: change, onCommit: commit };
   const manualRow = (field: AdvanceDayField, note?: string) => {
@@ -137,7 +150,13 @@ export function AdvanceDayClosing({
         </label>
         <div className="flex items-center gap-2">
           <span className="text-muted-foreground">৳</span>
-          <DayInput field={field} label={label} value={rawValue(field)} {...inputProps} />
+          <DayInput
+            field={field}
+            label={label}
+            value={rawValue(field)}
+            hasValue={Boolean(stored[field])}
+            {...inputProps}
+          />
           <span className="text-muted-foreground">/-</span>
         </div>
       </div>
@@ -181,92 +200,103 @@ export function AdvanceDayClosing({
             </Button>
           </div>
         )}
-      </div>
-      <p className="print-hidden mt-2 text-sm text-muted-foreground">
-        ঘরে টাকা লিখে বাইরে ক্লিক করলে সংরক্ষণ হয়। পরে বদলাতে ঘরে চাপ দিয়ে নতুন টাকা লিখুন, একইভাবে
-        সংরক্ষণ হবে।
-      </p>
-      <div className="mt-4">
-        {manualRow("opening_cash")}
-        {manualRow(
-          "cash_sales",
-          chalanCash > 0 ? `চালান থেকে নগদ ৳${bn(chalanCash)} আপনা-আপনি যোগ হয়` : undefined,
-        )}
-        {manualRow("old_collect")}
-        <CalculatedRow label="মোট" value={totals.collections} />
-        {manualRow("advance_collect")}
-        <CalculatedRow label="অগ্রিম আদায়সহ মোট" value={totals.withAdvance} />
-        {manualRow("debt_payment")}
-        <CalculatedRow label="ধার পরিশোধের পর" value={totals.afterDebt} />
-        {manualRow("purchase")}
-        <div className="flex flex-wrap items-center justify-between gap-2 py-2">
-          <span className="font-medium">
-            আজকের বিবিধ{" "}
-            <span className="text-xs font-normal text-muted-foreground">
-              (বিক্রেতাদের হিসাবের মোট বিবিধ থেকে আপনা-আপনি)
-            </span>
-          </span>
-          <span className="whitespace-nowrap font-semibold" aria-label="আজকের বিবিধ">
-            ৳ {bn(miscTotal)}/-
-          </span>
-        </div>
-        <div className="border-t border-dashed py-4">
-          <div className="mb-3 font-bold">হাতে ক্যাশ</div>
-          <div className="flex flex-wrap items-center gap-2 text-sm sm:text-base">
-            <span className="whitespace-nowrap font-semibold">৳ {bn(totals.cashBeforeExtras)}</span>
-            {values.extra_1 + values.extra_2 > 0 && (
-              <span>+ আগে সংরক্ষিত অতিরিক্ত ৳ {bn(values.extra_1 + values.extra_2)}</span>
-            )}
-            <span className="whitespace-nowrap font-bold text-primary">= ৳ {bn(cashInHand)}/-</span>
-          </div>
-          <div className="mt-3">
-            {manualRow("surplus")}
-            {manualRow("water")}
-          </div>
-          <form
-            className="print-hidden mt-4 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (!adding) void addCash();
-            }}
-          >
-            <input
-              aria-label="নতুন হাতে ক্যাশ"
-              className="simple-input min-w-0"
-              inputMode="decimal"
-              maxLength={20}
-              placeholder="নতুন হাতে ক্যাশ"
-              value={newCash}
-              disabled={adding}
-              onChange={(event) => setNewCash(event.target.value)}
-            />
-            <Button type="submit" disabled={adding}>
-              {adding ? "যোগ হচ্ছে…" : "নতুন হাতে ক্যাশ"}
-            </Button>
-          </form>
-
-          {cashAdditions.length > 0 && (
-            <>
-              <p className="mt-3 text-xs text-muted-foreground">
-                সাম্প্রতিক যোগ (সর্বশেষ ২০টি; মোটে সব যোগ আছে)
-              </p>
-              <ul aria-label="যোগ করা হাতে ক্যাশ" className="mt-2 flex flex-wrap gap-2 text-sm">
-                {cashAdditions.map((addition) => (
-                  <li key={addition.id} className="rounded-full bg-secondary px-3 py-1">
-                    + ৳ {bn(addition.amount)}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </div>
-        {manualRow("total_due")}
-        <CalculatedRow
-          label="সর্বমোট (হাতে ক্যাশ + মোট বাকি)"
-          value={cashWithCollections(cashInHand, values.total_due)}
-          strong
+        <SectionEditButton
+          editing={edit.editing}
+          onChange={edit.onChange}
+          section="পুরো দিনের হিসাব"
         />
       </div>
+      <p className="print-hidden mt-2 text-sm text-muted-foreground">
+        খালি ঘরে টাকা লিখে বাইরে ক্লিক করলে সংরক্ষণ হয় এবং ঘরটি লক হয়ে যায়। আগে লেখা টাকা বদলাতে
+        "এডিট" চাপুন, বদলানো শেষে "সংরক্ষণ" চাপুন — দুটোই কার্যক্রম পেজে লেখা থাকে।
+      </p>
+      <SectionEditProvider value={edit.state}>
+        <div className="mt-4">
+          {manualRow("opening_cash")}
+          {manualRow(
+            "cash_sales",
+            chalanCash > 0 ? `চালান থেকে নগদ ৳${bn(chalanCash)} আপনা-আপনি যোগ হয়` : undefined,
+          )}
+          {manualRow("old_collect")}
+          <CalculatedRow label="মোট" value={totals.collections} />
+          {manualRow("advance_collect")}
+          <CalculatedRow label="অগ্রিম আদায়সহ মোট" value={totals.withAdvance} />
+          {manualRow("debt_payment")}
+          <CalculatedRow label="ধার পরিশোধের পর" value={totals.afterDebt} />
+          {manualRow("purchase")}
+          <div className="flex flex-wrap items-center justify-between gap-2 py-2">
+            <span className="font-medium">
+              আজকের বিবিধ{" "}
+              <span className="text-xs font-normal text-muted-foreground">
+                (বিক্রেতাদের হিসাবের মোট বিবিধ থেকে আপনা-আপনি)
+              </span>
+            </span>
+            <span className="whitespace-nowrap font-semibold" aria-label="আজকের বিবিধ">
+              ৳ {bn(miscTotal)}/-
+            </span>
+          </div>
+          <div className="border-t border-dashed py-4">
+            <div className="mb-3 font-bold">হাতে ক্যাশ</div>
+            <div className="flex flex-wrap items-center gap-2 text-sm sm:text-base">
+              <span className="whitespace-nowrap font-semibold">
+                ৳ {bn(totals.cashBeforeExtras)}
+              </span>
+              {values.extra_1 + values.extra_2 > 0 && (
+                <span>+ আগে সংরক্ষিত অতিরিক্ত ৳ {bn(values.extra_1 + values.extra_2)}</span>
+              )}
+              <span className="whitespace-nowrap font-bold text-primary">
+                = ৳ {bn(cashInHand)}/-
+              </span>
+            </div>
+            <div className="mt-3">
+              {manualRow("surplus")}
+              {manualRow("water")}
+            </div>
+            <form
+              className="print-hidden mt-4 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!adding) void addCash();
+              }}
+            >
+              <input
+                aria-label="নতুন হাতে ক্যাশ"
+                className="simple-input min-w-0"
+                inputMode="decimal"
+                maxLength={20}
+                placeholder="নতুন হাতে ক্যাশ"
+                value={newCash}
+                disabled={adding}
+                onChange={(event) => setNewCash(event.target.value)}
+              />
+              <Button type="submit" disabled={adding}>
+                {adding ? "যোগ হচ্ছে…" : "নতুন হাতে ক্যাশ"}
+              </Button>
+            </form>
+
+            {cashAdditions.length > 0 && (
+              <>
+                <p className="mt-3 text-xs text-muted-foreground">
+                  সাম্প্রতিক যোগ (সর্বশেষ ২০টি; মোটে সব যোগ আছে)
+                </p>
+                <ul aria-label="যোগ করা হাতে ক্যাশ" className="mt-2 flex flex-wrap gap-2 text-sm">
+                  {cashAdditions.map((addition) => (
+                    <li key={addition.id} className="rounded-full bg-secondary px-3 py-1">
+                      + ৳ {bn(addition.amount)}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+          {manualRow("total_due")}
+          <CalculatedRow
+            label="সর্বমোট (হাতে ক্যাশ + মোট বাকি)"
+            value={cashWithCollections(cashInHand, values.total_due)}
+            strong
+          />
+        </div>
+      </SectionEditProvider>
     </section>
   );
 }

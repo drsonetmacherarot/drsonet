@@ -87,6 +87,7 @@ function Advance() {
       </div>
       <AdvanceSupplierSheet
         key={`sheet-${date}`}
+        date={date}
         entries={data.manual}
         names={data.names}
         onSave={(supplier, field, amount) =>
