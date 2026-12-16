@@ -2166,7 +2166,9 @@ END $function$;
 -- বিবিধ amounts are already counted as expenses from advance_entries, so the dashboard no longer adds
 -- a typed advance_day_entries `misc` (it would count the same money twice).
 -- পুর্বের জের আদায় is likewise the day's দাগ জমা (buyer_payments not made on a chalan), so the
--- dashboard counts those payments instead of a typed `old_collect`.
+-- dashboard counts those payments instead of a typed `old_collect`. Its অগ্রিম আদায় is the
+-- বিক্রেতাদের হিসাব অগ্রিম আদায় lines, already counted from advance_entries, so a typed
+-- `advance_collect` is no longer added either.
 CREATE OR REPLACE FUNCTION public.owner_dashboard_advance_summary()
  RETURNS TABLE(advance_income numeric, today_advance_income numeric, advance_expenses numeric, today_advance_expenses numeric)
  LANGUAGE plpgsql
@@ -2190,8 +2192,8 @@ BEGIN
     FROM public.advance_entries
   ), d AS (
     SELECT
-      coalesce(sum(amount) FILTER (WHERE field IN ('cash_sales', 'advance_collect')), 0)::numeric AS income,
-      coalesce(sum(amount) FILTER (WHERE date = dhaka_today AND field IN ('cash_sales', 'advance_collect')), 0)::numeric AS day_income,
+      coalesce(sum(amount) FILTER (WHERE field = 'cash_sales'), 0)::numeric AS income,
+      coalesce(sum(amount) FILTER (WHERE date = dhaka_today AND field = 'cash_sales'), 0)::numeric AS day_income,
       coalesce(sum(amount) FILTER (WHERE field IN ('debt_payment', 'purchase')), 0)::numeric AS expenses,
       coalesce(sum(amount) FILTER (WHERE date = dhaka_today AND field IN ('debt_payment', 'purchase')), 0)::numeric AS day_expenses
     FROM public.advance_day_entries
