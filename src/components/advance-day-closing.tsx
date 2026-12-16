@@ -66,13 +66,24 @@ function CalculatedRow({
 }
 
 /** A figure filled in from elsewhere on its own; it cannot be typed. */
-function AutoRow({ label, note, value }: { label: string; note: string; value: number }) {
+function AutoRow({
+  label,
+  note,
+  value,
+  name = label,
+}: {
+  label: string;
+  note: string;
+  value: number;
+  /** Accessible name, when the label is also a box elsewhere on the page. */
+  name?: string;
+}) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 py-2">
       <span className="font-medium">
         {label} <span className="text-xs font-normal text-muted-foreground">({note})</span>
       </span>
-      <span className="whitespace-nowrap font-semibold" aria-label={label}>
+      <span className="whitespace-nowrap font-semibold" aria-label={name}>
         ৳ {bn(value)}/-
       </span>
     </div>
@@ -95,6 +106,7 @@ export function AdvanceDayClosing({
   chalanCash = 0,
   miscTotal = 0,
   dagCollect = { amount: 0, buyers: 0 },
+  advanceCollect = { amount: 0, lines: 0 },
   cashAdditions,
   cashAdditionsTotal,
   onAddCash,
@@ -111,6 +123,8 @@ export function AdvanceDayClosing({
   miscTotal?: number;
   /** That day's দাগ জমা: পুর্বের জের আদায় is this total, not typed. */
   dagCollect?: { amount: number; buyers: number };
+  /** বিক্রেতাদের হিসাবের অগ্রিম আদায় lines: অগ্রিম আদায় is their total, not typed. */
+  advanceCollect?: { amount: number; lines: number };
   cashAdditions: Array<{ id: string; amount: number }>;
   cashAdditionsTotal: number;
   onAddCash: (amount: number) => Promise<unknown>;
@@ -129,6 +143,7 @@ export function AdvanceDayClosing({
   ) as AdvanceDayValues;
   values.misc = miscTotal;
   values.old_collect = dagCollect.amount;
+  values.advance_collect = advanceCollect.amount;
   const totals = calculateAdvanceDay(values, chalanCash);
   const additionsTotal = cashAdditionsTotal;
   const cashInHand = cashWithCollections(totals.cashInHand, additionsTotal);
@@ -245,7 +260,16 @@ export function AdvanceDayClosing({
             value={dagCollect.amount}
           />
           <CalculatedRow label="মোট" value={totals.collections} />
-          {manualRow("advance_collect")}
+          <AutoRow
+            label="অগ্রিম আদায়"
+            name="পুরো দিনের অগ্রিম আদায়"
+            note={
+              advanceCollect.lines > 0
+                ? `বিক্রেতাদের হিসাবে ${bn(advanceCollect.lines)}টি অগ্রিম আদায় থেকে আপনা-আপনি`
+                : "বিক্রেতাদের হিসাবের অগ্রিম আদায় থেকে আপনা-আপনি"
+            }
+            value={advanceCollect.amount}
+          />
           <CalculatedRow label="অগ্রিম আদায়সহ মোট" value={totals.withAdvance} />
           {manualRow("debt_payment")}
           <CalculatedRow label="ধার পরিশোধের পর" value={totals.afterDebt} />

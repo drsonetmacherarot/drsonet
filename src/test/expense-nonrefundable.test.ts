@@ -14,11 +14,14 @@ function fakeClient(tables: Record<string, object[]>) {
       gte: () => chain,
       lte: () => chain,
       order: () => chain,
-      range: (from: number, to: number) => Promise.resolve({ data: rows.slice(from, to + 1), error: null }),
+      range: (from: number, to: number) =>
+        Promise.resolve({ data: rows.slice(from, to + 1), error: null }),
     };
     return chain;
   };
-  return { from: (table: string) => query(tables[table] ?? []) } as unknown as SupabaseClient<Database>;
+  return {
+    from: (table: string) => query(tables[table] ?? []),
+  } as unknown as SupabaseClient<Database>;
 }
 
 describe("দাগ অফেরতযোগ্য in আয় ব্যয়", () => {

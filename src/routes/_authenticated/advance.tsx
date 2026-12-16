@@ -31,6 +31,7 @@ function Advance() {
   const [date, setDate] = useState(dhakaDate());
   const { data } = useSuspenseQuery(advanceOptions(date));
   const qc = useQueryClient();
+  const sheetRow = buildDaySheetRow(data.manual);
   const saveDay = useServerFn(saveAdvanceDay);
   const addCash = useServerFn(addManagerCash);
   const saveEntry = useServerFn(saveAdvance);
@@ -106,7 +107,11 @@ function Advance() {
         onDateChange={changeDate}
         entries={data.day}
         chalanCash={data.chalanCash}
-        miscTotal={buildDaySheetRow(data.manual).miscTotal}
+        miscTotal={sheetRow.miscTotal}
+        advanceCollect={{
+          amount: sheetRow.values["advance_collect"] ?? 0,
+          lines: sheetRow.advances.advance_collect.length,
+        }}
         dagCollect={data.dagCollect}
         cashAdditions={data.cashAdditions}
         cashAdditionsTotal={data.cashAdditionsTotal}

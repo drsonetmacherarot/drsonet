@@ -13,7 +13,9 @@ describe("দাগ পুরাতন ১…৬", () => {
     expect(slots.slice(3)).toEqual([null, null, null]);
   });
   it("adds the seventh and later dates into the sixth column", () => {
-    const old = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`2026-12-0${i + 1}`, 10 * (i + 1)]));
+    const old = Object.fromEntries(
+      Array.from({ length: 8 }, (_, i) => [`2026-12-0${i + 1}`, 10 * (i + 1)]),
+    );
     const slots = oldSlots(old);
     expect(slots[4]).toEqual({ from: "2026-12-05", to: "2026-12-05", amount: 50 });
     expect(slots[5]).toEqual({ from: "2026-12-06", to: "2026-12-08", amount: 60 + 70 + 80 });

@@ -57,14 +57,19 @@ describe("বিক্রেতাদের হিসাব sheet", () => {
     expect(screen.getByLabelText("অগ্রিম প্রদান তালিকা")).toHaveTextContent("king");
     expect(screen.getByLabelText("অগ্রিম প্রদান তালিকা")).toHaveTextContent("৳১০,০০০");
 
-    const opts = (id: string) =>
-      [...container.querySelectorAll(`#${id} option`)].map((o) => o.getAttribute("value"));
-    expect(opts("advance-paid-names")).toEqual(["করিম", "জব্বার"]);
-    expect(opts("advance-collect-names")).toEqual(["করিম"]);
-    expect(screen.getByLabelText("অগ্রিম আদায় সাপ্লাইয়ারের নাম")).toHaveAttribute(
-      "list",
-      "advance-collect-names",
-    );
+    // Tapping a name box lists every supplier; অগ্রিম আদায় shows what each still owes.
+    const opts = (label: string) => {
+      fireEvent.focus(screen.getByLabelText(label));
+      const list = screen.getAllByRole("option").map((o) => o.textContent);
+      fireEvent.blur(screen.getByLabelText(label));
+      return list;
+    };
+    expect(opts("অগ্রিম প্রদান সাপ্লাইয়ারের নাম")).toEqual(["করিম", "জব্বার"]);
+    expect(opts("অগ্রিম আদায় সাপ্লাইয়ারের নাম")).toEqual(["করিমঅগ্রিম বাকি ৳৫০০", "জব্বার"]);
+    // Picking a name fills the box.
+    fireEvent.focus(screen.getByLabelText("অগ্রিম আদায় সাপ্লাইয়ারের নাম"));
+    fireEvent.mouseDown(screen.getByRole("option", { name: "জব্বার" }));
+    expect(screen.getByLabelText("অগ্রিম আদায় সাপ্লাইয়ারের নাম")).toHaveValue("জব্বার");
 
     const amount = screen.getByLabelText("অগ্রিম প্রদান");
     const name = screen.getByLabelText("অগ্রিম প্রদান সাপ্লাইয়ারের নাম");
