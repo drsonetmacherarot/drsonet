@@ -106,6 +106,7 @@ export function AdvanceDayClosing({
   chalanCash = 0,
   miscTotal = 0,
   dagCollect = { amount: 0, buyers: 0 },
+  dagCash = { amount: 0, buyers: 0 },
   advanceCollect = { amount: 0, lines: 0 },
   cashAdditions,
   cashAdditionsTotal,
@@ -123,6 +124,8 @@ export function AdvanceDayClosing({
   miscTotal?: number;
   /** That day's দাগ জমা: পুর্বের জের আদায় is this total, not typed. */
   dagCollect?: { amount: number; buyers: number };
+  /** দাগ জমা ticked "নগদ বিক্রি": added to আজকের নগদ বিক্রি. */
+  dagCash?: { amount: number; buyers: number };
   /** বিক্রেতাদের হিসাবের অগ্রিম আদায় lines: অগ্রিম আদায় is their total, not typed. */
   advanceCollect?: { amount: number; lines: number };
   cashAdditions: Array<{ id: string; amount: number }>;
@@ -144,7 +147,8 @@ export function AdvanceDayClosing({
   values.misc = miscTotal;
   values.old_collect = dagCollect.amount;
   values.advance_collect = advanceCollect.amount;
-  const totals = calculateAdvanceDay(values, chalanCash);
+  const autoCash = chalanCash + dagCash.amount;
+  const totals = calculateAdvanceDay(values, autoCash);
   const additionsTotal = cashAdditionsTotal;
   const cashInHand = cashWithCollections(totals.cashInHand, additionsTotal);
 
@@ -248,7 +252,15 @@ export function AdvanceDayClosing({
           {manualRow("opening_cash")}
           {manualRow(
             "cash_sales",
-            chalanCash > 0 ? `চালান থেকে নগদ ৳${bn(chalanCash)} আপনা-আপনি যোগ হয়` : undefined,
+            autoCash > 0
+              ? [
+                  chalanCash > 0 && `চালান থেকে নগদ ৳${bn(chalanCash)}`,
+                  dagCash.amount > 0 &&
+                    `দাগে নগদ বিক্রি টিক দেওয়া ${bn(dagCash.buyers)} জন পাইকারের জমা ৳${bn(dagCash.amount)}`,
+                ]
+                  .filter(Boolean)
+                  .join(" ও ") + " আপনা-আপনি যোগ হয়"
+              : undefined,
           )}
           <AutoRow
             label="পুর্বের জের আদায়"

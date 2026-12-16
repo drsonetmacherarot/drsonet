@@ -21,6 +21,7 @@ import {
   type DagRow,
 } from "@/lib/dag";
 import { dagLinesOptions, dagOptions } from "@/lib/dag-queries";
+import { CASH_SALE_NOTE } from "@/lib/chalan-cash";
 import { addPayment, deletePayment, getDag, saveNonrefundable } from "@/lib/dag.functions";
 import { hideBuyer } from "@/lib/buyers.functions";
 
@@ -339,6 +340,7 @@ function QuickPayment({
   const add = useServerFn(addPayment);
   const cache = useQueryClient();
   const [value, setValue] = useState("");
+  const [cashSale, setCashSale] = useState(false);
   const [busy, setBusy] = useState(false);
 
   async function submit(event: FormEvent) {
@@ -349,6 +351,8 @@ function QuickPayment({
       return;
     }
     setBusy(true);
+    // Ticked: the জমা is that day's নগদ বিক্রি on the ম্যানাজার page, not পুর্বের জের আদায়.
+    const note = cashSale ? CASH_SALE_NOTE : "";
     const key = dagOptions(date).queryKey;
     await cache.cancelQueries({ queryKey: key, exact: true });
     const previous = cache.getQueryData<DagQueryData>(key);
@@ -357,7 +361,7 @@ function QuickPayment({
       buyer_id: buyerId,
       date,
       amount: sum,
-      note: "",
+      note,
       created_at: new Date().toISOString(),
     };
     cache.setQueryData<DagQueryData>(key, (current) =>
@@ -370,16 +374,17 @@ function QuickPayment({
         : current,
     );
     try {
-      await add({ data: { buyerId, date, amount: sum, note: "" } });
+      await add({ data: { buyerId, date, amount: sum, note } });
       setValue("");
+      setCashSale(false);
       await Promise.all([
         cache.invalidateQueries({ queryKey: ["dag"] }),
         cache.invalidateQueries({ queryKey: ["buyers"] }),
         cache.invalidateQueries({ queryKey: ["buyer"] }),
-        // দাগ জমা feeds পুরো দিনের হিসাব পুর্বের জের আদায়.
+        // দাগ জমা feeds পুরো দিনের হিসাব (নগদ বিক্রি or পুর্বের জের আদায়).
         cache.invalidateQueries({ queryKey: ["advance"] }),
       ]);
-      toast.success("জমা যোগ হয়েছে");
+      toast.success(note ? "জমা যোগ হয়েছে — আজকের নগদ বিক্রিতে যাবে" : "জমা যোগ হয়েছে");
     } catch (err) {
       cache.setQueryData(key, previous);
       toast.error(err instanceof Error ? err.message : "জমা যোগ করা যায়নি");
@@ -414,6 +419,20 @@ function QuickPayment({
       >
         {busy ? "হচ্ছে…" : "জমা"}
       </Button>
+      <label
+        className="flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap text-xs"
+        title="টিক দিলে এই জমা ম্যানাজার পেজের আজকের নগদ বিক্রিতে যাবে"
+      >
+        <input
+          type="checkbox"
+          className="h-4 w-4 accent-primary"
+          aria-label={`${buyerName}-এর জমা নগদ বিক্রি`}
+          checked={cashSale}
+          disabled={busy}
+          onChange={(event) => setCashSale(event.target.checked)}
+        />
+        নগদ বিক্রি
+      </label>
     </form>
   );
 }

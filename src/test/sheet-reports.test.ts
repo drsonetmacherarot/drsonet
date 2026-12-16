@@ -48,6 +48,8 @@ const data: ReportData = {
   dagCollect: [
     { date: "2026-12-02", amount: 200 },
     { date: "2026-12-02", amount: 100 },
+    // Ticked নগদ বিক্রি on the দাগ page: আজকের নগদ বিক্রি, not পুর্বের জের আদায়.
+    { date: "2026-12-02", amount: 70, note: "নগদ বিক্রি" },
   ],
   salary: [],
   buyers: [{ id: "b1", name: "রহিম", address: "", phone: "", active: true }],
@@ -95,14 +97,14 @@ describe("sheet page tabs", () => {
     expect(day[0]).toBe("02/12/2026");
     expect(t.col(day, "অগ্রিম প্রদান")).toBe(300);
     expect(t.col(day, "অগ্রিম প্রদান — নাম")).toBe("করিম ৳300");
-    expect(t.col(day, "আজকের নগদ বিক্রি")).toBe(50);
+    expect(t.col(day, "আজকের নগদ বিক্রি")).toBe(120);
     // আজকের বিবিধ = মোট বিবিধ (নাস্তা 40), taken off the cash.
     expect(t.col(day, "আজকের বিবিধ")).toBe(40);
     // পুর্বের জের আদায় = the day's দাগ জমা (200 + 100).
     expect(t.col(day, "পুর্বের জের আদায়")).toBe(300);
     // অগ্রিম আদায় = the বিক্রেতাদের হিসাব অগ্রিম আদায় lines (none here), not the typed 888.
     expect(t.col(day, "অগ্রিম আদায় (দিনের হিসাব)")).toBe(0);
-    expect(t.col(day, "হাতে ক্যাশ")).toBe(1510);
+    expect(t.col(day, "হাতে ক্যাশ")).toBe(1580);
   });
 
   it("অগ্রিম খাতা: totals and each name's running balance", () => {

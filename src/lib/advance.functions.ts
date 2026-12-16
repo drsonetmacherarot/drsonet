@@ -9,7 +9,7 @@ import {
   isNamedAdvanceField,
 } from "@/lib/advance";
 import type { AdvanceDayField } from "@/lib/advance";
-import { managerCashAdditionSchema } from "./chalan-cash";
+import { managerCashAdditionSchema, splitDagPayments } from "./chalan-cash";
 import { assertCanView } from "./module-access";
 
 export const getAdvance = createServerFn({ method: "GET" })
@@ -39,7 +39,7 @@ export const getAdvance = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const dagPayments = await supabaseAdmin
       .from("buyer_payments")
-      .select("buyer_id,amount")
+      .select("buyer_id,amount,note")
       .eq("date", data.date)
       .is("chalan_id", null)
       .limit(10000);
@@ -50,10 +50,8 @@ export const getAdvance = createServerFn({ method: "GET" })
       cashAdditions: additions.data.map((entry) => ({ ...entry, amount: Number(entry.amount) })),
       cashAdditionsTotal: Number(additionsTotal.data),
       chalanCash: Number(cash.data),
-      dagCollect: {
-        amount: dagPayments.data.reduce((sum, p) => sum + Number(p.amount), 0),
-        buyers: new Set(dagPayments.data.map((p) => p.buyer_id)).size,
-      },
+      // Ticked নগদ বিক্রি → আজকের নগদ বিক্রি; the rest → পুর্বের জের আদায়.
+      ...splitDagPayments(dagPayments.data.map((p) => ({ ...p, amount: Number(p.amount) }))),
       // Supplier names for the অগ্রিম প্রদান / আদায় name boxes, with the advance still outstanding.
       names: names.error
         ? []
