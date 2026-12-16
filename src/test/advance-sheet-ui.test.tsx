@@ -16,10 +16,6 @@ describe("বিক্রেতাদের হিসাব sheet", () => {
     for (const h of ["বিক্রেতার নাম", "কাঁচা দাম", "পাকা দাম"])
       expect(screen.queryByText(h)).toBeNull();
 
-    // Before এডিট: empty boxes can be filled in, a saved figure cannot be changed.
-    expect(screen.getByLabelText("গ্রামীণ")).not.toHaveAttribute("readonly");
-    expect(screen.getByLabelText("বক্সিস 1")).toHaveAttribute("readonly");
-
     fireEvent.click(screen.getByRole("button", { name: "বক্সিস যোগ করুন" }));
     fireEvent.click(screen.getByRole("button", { name: "বক্সিস যোগ করুন" }));
     const fresh = screen.getAllByLabelText("নতুন বক্সিস");
@@ -33,8 +29,6 @@ describe("বিক্রেতাদের হিসাব sheet", () => {
     fireEvent.blur(cash);
     expect(onSave).toHaveBeenCalledWith("দৈনিক", "grameen", 1000);
     expect(screen.getByLabelText("বক্সিস 1")).toHaveValue("50");
-    fireEvent.click(screen.getByRole("button", { name: "বিক্রেতাদের হিসাব এডিট" }));
-    expect(screen.getByLabelText("বক্সিস 1")).not.toHaveAttribute("readonly");
   });
 
   it("puts অগ্রিম প্রদান next to অগ্রিম আদায় and adds a line with the ইনপুট button", async () => {

@@ -1,8 +1,6 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
 import { toast } from "sonner";
-import { SectionEditButton, SectionLocked, useLockedBox } from "./section-edit";
 import { parseAdvanceAmount } from "@/lib/advance";
 import { bn } from "@/lib/chalan-schema";
 import { buildSalaryMonth, parseAttendance, salarySlots } from "@/lib/salary";
@@ -34,14 +32,12 @@ function CellInput({
   numeric?: boolean;
   onCommit: (value: string) => void;
 }) {
-  const { lockClass, ...lock } = useLockedBox(value.trim() !== "");
   return (
     <input
       key={value}
-      {...lock}
       aria-label={label}
       inputMode={numeric ? "decimal" : undefined}
-      className={`simple-input px-1 py-1 ${numeric ? "text-right" : ""} ${className}${lockClass}`}
+      className={`simple-input px-1 py-1 ${numeric ? "text-right" : ""} ${className}`}
       placeholder={placeholder}
       defaultValue={value}
       onKeyDown={(e) => {
@@ -182,7 +178,6 @@ export function SalaryTable({
 
 /** ম্যানাজার বেতন section for the month of the chosen date; the day totals feed আয় ব্যয় বেতন. */
 export function SalarySheet({ month }: { month: string }) {
-  const [editing, setEditing] = useState(false);
   const qc = useQueryClient();
   const { data, error, isLoading } = useQuery(salaryOptions(month));
   const refresh = () => {
@@ -210,32 +205,24 @@ export function SalarySheet({ month }: { month: string }) {
         <h2 id="salary-sheet-title" className="text-xl font-bold text-primary">
           বেতন — {title}
         </h2>
-        <SectionEditButton editing={editing} onChange={setEditing} section="বেতন" />
       </div>
       <p className="mt-1 text-sm text-muted-foreground">
-        খালি ঘরে সরাসরি লেখা যায়; আগে লেখা বদলাতে "এডিট" চাপুন, শেষে "সংরক্ষণ"। বাম কলামে কর্মচারীর
-        নাম লিখুন (সব মাসে একই থাকবে), উপরে মাসের তারিখ — তারিখ দেখতে ডান-বামে সরান। প্রতিদিনের বেতন
-        ও অ্যাটেনডেন্স লিখে ঘরের বাইরে ক্লিক করলে সংরক্ষণ হবে; দিনের মোট আয় ব্যয় পেজের বেতন কলামে
-        যাবে।
+        বাম কলামে কর্মচারীর নাম লিখুন (সব মাসে একই থাকবে), উপরে মাসের তারিখ — তারিখ দেখতে ডান-বামে
+        সরান। প্রতিদিনের বেতন ও অ্যাটেনডেন্স লিখে ঘরের বাইরে ক্লিক করলে সংরক্ষণ হবে; দিনের মোট আয়
+        ব্যয় পেজের বেতন কলামে যাবে।
       </p>
       {error ? (
         <p className="mt-4 text-destructive">{error.message}</p>
       ) : isLoading || !data ? (
         <p className="mt-4 text-muted-foreground">লোড হচ্ছে…</p>
       ) : (
-        <SectionLocked.Provider value={!editing}>
-          <SalaryTable
-            month={month}
-            data={data}
-            onName={(slot, name) => nameMut.mutateAsync({ data: { slot, name } })}
-            onAmount={(date, slot, amount) =>
-              amountMut.mutateAsync({ data: { date, slot, amount } })
-            }
-            onAttendance={(date, change) =>
-              attendanceMut.mutateAsync({ data: { date, ...change } })
-            }
-          />
-        </SectionLocked.Provider>
+        <SalaryTable
+          month={month}
+          data={data}
+          onName={(slot, name) => nameMut.mutateAsync({ data: { slot, name } })}
+          onAmount={(date, slot, amount) => amountMut.mutateAsync({ data: { date, slot, amount } })}
+          onAttendance={(date, change) => attendanceMut.mutateAsync({ data: { date, ...change } })}
+        />
       )}
     </section>
   );
