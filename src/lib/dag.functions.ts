@@ -9,7 +9,11 @@ export const getDag = createServerFn({ method: "GET" })
   .inputValidator(dateInput)
   .handler(async ({ context, data }) => {
     const [buyers, entries, payments, nonrefundable] = await Promise.all([
-      context.supabase.from("buyers").select("id,name,address,phone,active").order("name"),
+      context.supabase
+        .from("buyers")
+        .select("id,name,address,phone,active")
+        .is("hidden_at", null)
+        .order("name"),
       context.supabase.rpc("dag_entries", { _until: data.date }),
       context.supabase
         .from("buyer_payments")
@@ -25,7 +29,9 @@ export const getDag = createServerFn({ method: "GET" })
       entries: entries.data.map((e) => ({ ...e, charge: Number(e.charge), paid: Number(e.paid) })),
       payments: payments.data.map((p) => ({ ...p, amount: Number(p.amount) })),
       /** অফেরতযোগ্য per buyer for this date (already subtracted from নতুন by dag_entries; also আয় ব্যয় অফের). */
-      nonrefundable: Object.fromEntries(nonrefundable.data.map((n) => [n.buyer_id, Number(n.amount)])) as Record<string, number>,
+      nonrefundable: Object.fromEntries(
+        nonrefundable.data.map((n) => [n.buyer_id, Number(n.amount)]),
+      ) as Record<string, number>,
     };
   });
 
@@ -64,7 +70,12 @@ export const getDagLines = createServerFn({ method: "GET" })
       _to: data.to,
     });
     if (error) throw new Error("চালানের সারি পাওয়া যায়নি");
-    return lines.map((l) => ({ ...l, weight: Number(l.weight), rate: Number(l.rate), exact: Number(l.exact) }));
+    return lines.map((l) => ({
+      ...l,
+      weight: Number(l.weight),
+      rate: Number(l.rate),
+      exact: Number(l.exact),
+    }));
   });
 
 export const addPayment = createServerFn({ method: "POST" })
@@ -105,7 +116,8 @@ export const updatePayment = createServerFn({ method: "POST" })
       .update({ date: data.date, amount: data.amount, note: data.note })
       .eq("id", data.id)
       .select("id");
-    if (result.error || !result.data.length) throw new Error("জমা সংশোধন করা যায়নি অথবা অনুমতি নেই");
+    if (result.error || !result.data.length)
+      throw new Error("জমা সংশোধন করা যায়নি অথবা অনুমতি নেই");
     return { ok: true };
   });
 
@@ -126,7 +138,10 @@ export const mergeBuyers = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ keep: z.uuid(), drop: z.uuid() }))
   .handler(async ({ context, data }) => {
-    const { error } = await context.supabase.rpc("merge_buyers", { _keep: data.keep, _drop: data.drop });
+    const { error } = await context.supabase.rpc("merge_buyers", {
+      _keep: data.keep,
+      _drop: data.drop,
+    });
     if (error) throw new Error("পাইকার একত্র করা যায়নি (শুধু মালিক পারবেন)");
     return { ok: true };
   });

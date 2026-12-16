@@ -114,3 +114,16 @@ describe("sheet page tabs", () => {
     expect(tab("সাপ্লাইয়ার").col(tab("সাপ্লাইয়ার").rows[1]!, "মোট গ্রাম")).toBe(500);
   });
 });
+
+describe("a deleted (hidden) buyer", () => {
+  it("leaves the দাগ tab but keeps its history in দাগ খতিয়ান and আয় ব্যয়", () => {
+    const hidden = { ...data, buyers: [{ ...data.buyers[0]!, hidden_at: "2026-12-03T00:00:00Z" }] };
+    const reports = buildReports(hidden);
+    const dag = reports.find((t) => t.title === "দাগ")!;
+    expect(dag.rows).toHaveLength(1); // only the মোট row
+    const ledger = reports.find((t) => t.title === "দাগ খতিয়ান")!;
+    expect(ledger.rows[1]).toEqual(["রহিম (মুছে ফেলা)", "02/12/2026", 100, 300, 20, 480]);
+    const exp = reports.find((t) => t.title === "আয় ব্যয়")!;
+    expect(exp.rows[1]![exp.headers.indexOf("অফের")]).toBe(20);
+  });
+});

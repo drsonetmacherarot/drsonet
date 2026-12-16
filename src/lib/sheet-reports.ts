@@ -54,7 +54,14 @@ export type ReportData = {
   /** Payments taken on chalans (চালান থেকে নগদ), the ম্যানাজার page's নগদ বিক্রি. */
   chalanCash: Array<{ date: string; amount: Num }>;
   salary: Array<{ date: string; amount: Num }>;
-  buyers: Array<{ id: string; name: string; address: string; phone: string; active: boolean }>;
+  buyers: Array<{
+    id: string;
+    name: string;
+    address: string;
+    phone: string;
+    active: boolean;
+    hidden_at?: string | null;
+  }>;
   /** dag_entries for every date (charge already has অফেরতযোগ্য taken off). */
   dagEntries: Array<{ buyer_id: string; entry_date: string; charge: Num; paid: Num }>;
   nonrefundable: Array<{ buyer_id: string; date: string; amount: Num }>;
@@ -256,7 +263,7 @@ const dagEntries = (d: ReportData): DagEntry[] =>
 /** দাগ for today: every active buyer with something owed, paid or অফেরতযোগ্য today. */
 export function dagReport(d: ReportData): Report {
   const active = d.buyers
-    .filter((b) => b.active)
+    .filter((b) => b.active && !b.hidden_at)
     .sort((a, b) => a.name.localeCompare(b.name, "bn"));
   const { rows } = computeDag(
     active.map((b) => b.id),
@@ -341,7 +348,14 @@ export function dagLedgerReport(d: ReportData): Report {
       const sales = r2(e.charge + off);
       if (sales === 0 && e.paid === 0 && off === 0) continue;
       due = r2(due + e.charge - e.paid);
-      rows.push([buyer.name, showDate(e.entry_date), sales, r2(e.paid), off, due]);
+      rows.push([
+        buyer.hidden_at ? `${buyer.name} (মুছে ফেলা)` : buyer.name,
+        showDate(e.entry_date),
+        sales,
+        r2(e.paid),
+        off,
+        due,
+      ]);
     }
   }
   return {

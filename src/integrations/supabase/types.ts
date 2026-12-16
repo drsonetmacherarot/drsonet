@@ -334,6 +334,8 @@ export type Database = {
           address: string;
           created_at: string;
           created_by: string;
+          hidden_at: string | null;
+          hidden_by: string | null;
           id: string;
           name: string;
           phone: string;
@@ -345,6 +347,8 @@ export type Database = {
           address?: string;
           created_at?: string;
           created_by?: string;
+          hidden_at?: string | null;
+          hidden_by?: string | null;
           id?: string;
           name: string;
           phone?: string;
@@ -355,6 +359,8 @@ export type Database = {
           address?: string;
           created_at?: string;
           created_by?: string;
+          hidden_at?: string | null;
+          hidden_by?: string | null;
           id?: string;
           name?: string;
           phone?: string;
@@ -638,6 +644,10 @@ export type Database = {
       };
       is_active_user: { Args: { _user_id: string }; Returns: boolean };
       manager_cash_addition_total: { Args: { _date: string }; Returns: number };
+      hide_buyer: {
+        Args: { _id: string };
+        Returns: undefined;
+      };
       merge_buyers: {
         Args: { _drop: string; _keep: string };
         Returns: undefined;

@@ -14,6 +14,8 @@ export const listBuyers = createServerFn({ method: "GET" })
     const { data, error } = await context.supabase
       .from("buyers")
       .select("*")
+      // A buyer the owner deleted is hidden (its records stay).
+      .is("hidden_at", null)
       .order("name", { ascending: true });
     if (error) throw new Error("পাইকারদের তথ্য পাওয়া যায়নি। আবার চেষ্টা করুন");
     return data ?? [];
@@ -30,12 +32,7 @@ export const saveBuyer = createServerFn({ method: "POST" })
     if (!allowed) throw new Error("পাইকারের তথ্য সংরক্ষণের অনুমতি নেই");
     const { id, ...input } = data;
     const result = id
-      ? await context.supabase
-          .from("buyers")
-          .update(input)
-          .eq("id", id)
-          .select("*")
-          .single()
+      ? await context.supabase.from("buyers").update(input).eq("id", id).select("*").single()
       : await context.supabase
           .from("buyers")
           .insert({ ...input, created_by: context.userId })
@@ -65,6 +62,7 @@ export const getBuyer = createServerFn({ method: "GET" })
       .eq("id", data.id)
       .single();
     if (buyerResult.error) throw new Error("পাইকারের তথ্য পাওয়া যায়নি অথবা অনুমতি নেই");
+    if (buyerResult.data.hidden_at) throw new Error("এই পাইকারকে মুছে ফেলা হয়েছে");
     const chalanResult = await context.supabase
       .from("chalans")
       .select("id,number,date,supplier_name,items")
@@ -90,4 +88,14 @@ export const getBuyer = createServerFn({ method: "GET" })
       buyer: buyerResult.data,
       entries: buyerChalanEntries(buyerResult.data.name, chalanResult.data ?? []),
     };
+  });
+
+/** দাগ: the owner deletes a buyer. Only hidden: its chalans, জমা and অফেরতযোগ্য all stay. */
+export const hideBuyer = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ id: z.uuid() }))
+  .handler(async ({ context, data }) => {
+    const { error } = await context.supabase.rpc("hide_buyer", { _id: data.id });
+    if (error) throw new Error("পাইকার মুছে ফেলা যায়নি (শুধু মালিক পারবেন)");
+    return { ok: true };
   });

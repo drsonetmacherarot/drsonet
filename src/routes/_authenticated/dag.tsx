@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useRef, useState, type FormEvent } from "react";
-import { ChevronLeft, ChevronRight, Search, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Search, Trash2, UserX } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { BuyerDetailsEditor } from "@/components/buyer-details-editor";
@@ -22,6 +22,7 @@ import {
 } from "@/lib/dag";
 import { dagLinesOptions, dagOptions } from "@/lib/dag-queries";
 import { addPayment, deletePayment, getDag, saveNonrefundable } from "@/lib/dag.functions";
+import { hideBuyer } from "@/lib/buyers.functions";
 
 type DagQueryData = Awaited<ReturnType<typeof getDag>>;
 
@@ -222,7 +223,12 @@ function DagPage() {
                         aria-label={`${nameOf.get(row.buyerId)} পুরাতন ${bn(i + 1)}: ${short(slot.from)}${slot.to !== slot.from ? `–${short(slot.to)}` : ""}, ${money(slot.amount)} টাকা`}
                         onClick={(e) => {
                           e.stopPropagation();
-                          setOpen({ buyerId: row.buyerId, view: "fresh", from: slot.from, to: slot.to });
+                          setOpen({
+                            buyerId: row.buyerId,
+                            view: "fresh",
+                            from: slot.from,
+                            to: slot.to,
+                          });
                         }}
                       >
                         <span className="block font-semibold">{money(slot.amount)}</span>
@@ -310,6 +316,7 @@ function DagPage() {
                   canPay={canPay}
                   isAdmin={!!access?.isAdmin}
                   payments={data.payments.filter((p) => p.buyer_id === open.buyerId)}
+                  onDeleted={() => setOpen(undefined)}
                 />
               )}
             </>
@@ -579,6 +586,7 @@ function RowDetail({
   canPay,
   isAdmin,
   payments,
+  onDeleted,
 }: {
   row: DagRow;
   buyer: { id: string; name: string; address: string; phone: string };
@@ -586,8 +594,10 @@ function RowDetail({
   canPay: boolean;
   isAdmin: boolean;
   payments: Array<{ id: string; amount: number; note: string }>;
+  onDeleted: () => void;
 }) {
   const add = useServerFn(addPayment);
+  const hide = useServerFn(hideBuyer);
   const remove = useServerFn(deletePayment);
   const cache = useQueryClient();
   const [value, setValue] = useState("");
@@ -629,6 +639,22 @@ function RowDetail({
       toast.error(err instanceof Error ? err.message : "মুছা যায়নি");
     }
   }
+  async function deleteBuyer() {
+    if (
+      !window.confirm(
+        `${buyer.name}-কে মুছে ফেলবেন? দাগ ও পাইকারের তালিকায় আর দেখা যাবে না, তবে তার চালান, জমা ও আয় ব্যয়ের সব হিসাব যেমন আছে তেমনই থাকবে।`,
+      )
+    )
+      return;
+    try {
+      await hide({ data: { id: buyer.id } });
+      onDeleted();
+      await refresh();
+      toast.success(`${buyer.name}-কে মুছে ফেলা হয়েছে`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "মুছে ফেলা যায়নি");
+    }
+  }
   const lines: Array<[string, number]> = [
     ["নতুন", row.fresh],
     ...Object.entries(row.old)
@@ -645,7 +671,19 @@ function RowDetail({
         <span className="text-sm text-muted-foreground">
           {buyer.address || "ঠিকানা দেওয়া হয়নি"}
         </span>
-        <BuyerDetailsEditor buyer={buyer} />
+        <span className="flex flex-wrap gap-2">
+          <BuyerDetailsEditor buyer={buyer} />
+          {isAdmin && (
+            <Button
+              variant="outline"
+              className="text-destructive"
+              onClick={() => void deleteBuyer()}
+            >
+              <UserX />
+              পাইকার মুছুন
+            </Button>
+          )}
+        </span>
       </div>
       <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2">
         {lines.map(([label, v]) => (
