@@ -65,6 +65,20 @@ function CalculatedRow({
   );
 }
 
+/** A figure filled in from elsewhere on its own; it cannot be typed. */
+function AutoRow({ label, note, value }: { label: string; note: string; value: number }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 py-2">
+      <span className="font-medium">
+        {label} <span className="text-xs font-normal text-muted-foreground">({note})</span>
+      </span>
+      <span className="whitespace-nowrap font-semibold" aria-label={label}>
+        ৳ {bn(value)}/-
+      </span>
+    </div>
+  );
+}
+
 /** Prints only the পুরো দিনের হিসাব section (see `body.print-day-only` in styles.css). */
 function printDayClosing() {
   document.body.classList.add("print-day-only");
@@ -80,6 +94,7 @@ export function AdvanceDayClosing({
   onSave,
   chalanCash = 0,
   miscTotal = 0,
+  dagCollect = { amount: 0, buyers: 0 },
   cashAdditions,
   cashAdditionsTotal,
   onAddCash,
@@ -94,6 +109,8 @@ export function AdvanceDayClosing({
   chalanCash?: number;
   /** বিক্রেতাদের হিসাবের মোট বিবিধ: আজকের বিবিধ is this total, not typed. */
   miscTotal?: number;
+  /** That day's দাগ জমা: পুর্বের জের আদায় is this total, not typed. */
+  dagCollect?: { amount: number; buyers: number };
   cashAdditions: Array<{ id: string; amount: number }>;
   cashAdditionsTotal: number;
   onAddCash: (amount: number) => Promise<unknown>;
@@ -111,6 +128,7 @@ export function AdvanceDayClosing({
     ADVANCE_DAY_FIELDS.map(([field]) => [field, parseAdvanceAmount(rawValue(field)) ?? 0]),
   ) as AdvanceDayValues;
   values.misc = miscTotal;
+  values.old_collect = dagCollect.amount;
   const totals = calculateAdvanceDay(values, chalanCash);
   const additionsTotal = cashAdditionsTotal;
   const cashInHand = cashWithCollections(totals.cashInHand, additionsTotal);
@@ -217,24 +235,26 @@ export function AdvanceDayClosing({
             "cash_sales",
             chalanCash > 0 ? `চালান থেকে নগদ ৳${bn(chalanCash)} আপনা-আপনি যোগ হয়` : undefined,
           )}
-          {manualRow("old_collect")}
+          <AutoRow
+            label="পুর্বের জের আদায়"
+            note={
+              dagCollect.buyers > 0
+                ? `দাগ পেজে ${bn(dagCollect.buyers)} জন পাইকারের জমা থেকে আপনা-আপনি`
+                : "দাগ পেজে পাইকারের জমা থেকে আপনা-আপনি"
+            }
+            value={dagCollect.amount}
+          />
           <CalculatedRow label="মোট" value={totals.collections} />
           {manualRow("advance_collect")}
           <CalculatedRow label="অগ্রিম আদায়সহ মোট" value={totals.withAdvance} />
           {manualRow("debt_payment")}
           <CalculatedRow label="ধার পরিশোধের পর" value={totals.afterDebt} />
           {manualRow("purchase")}
-          <div className="flex flex-wrap items-center justify-between gap-2 py-2">
-            <span className="font-medium">
-              আজকের বিবিধ{" "}
-              <span className="text-xs font-normal text-muted-foreground">
-                (বিক্রেতাদের হিসাবের মোট বিবিধ থেকে আপনা-আপনি)
-              </span>
-            </span>
-            <span className="whitespace-nowrap font-semibold" aria-label="আজকের বিবিধ">
-              ৳ {bn(miscTotal)}/-
-            </span>
-          </div>
+          <AutoRow
+            label="আজকের বিবিধ"
+            note="বিক্রেতাদের হিসাবের মোট বিবিধ থেকে আপনা-আপনি"
+            value={miscTotal}
+          />
           <div className="border-t border-dashed py-4">
             <div className="mb-3 font-bold">হাতে ক্যাশ</div>
             <div className="flex flex-wrap items-center gap-2 text-sm sm:text-base">

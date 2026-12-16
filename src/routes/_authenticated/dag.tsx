@@ -222,7 +222,12 @@ function DagPage() {
                         aria-label={`${nameOf.get(row.buyerId)} পুরাতন ${bn(i + 1)}: ${short(slot.from)}${slot.to !== slot.from ? `–${short(slot.to)}` : ""}, ${money(slot.amount)} টাকা`}
                         onClick={(e) => {
                           e.stopPropagation();
-                          setOpen({ buyerId: row.buyerId, view: "fresh", from: slot.from, to: slot.to });
+                          setOpen({
+                            buyerId: row.buyerId,
+                            view: "fresh",
+                            from: slot.from,
+                            to: slot.to,
+                          });
                         }}
                       >
                         <span className="block font-semibold">{money(slot.amount)}</span>
@@ -369,6 +374,8 @@ function QuickPayment({
         cache.invalidateQueries({ queryKey: ["dag"] }),
         cache.invalidateQueries({ queryKey: ["buyers"] }),
         cache.invalidateQueries({ queryKey: ["buyer"] }),
+        // দাগ জমা feeds পুরো দিনের হিসাব পুর্বের জের আদায়.
+        cache.invalidateQueries({ queryKey: ["advance"] }),
       ]);
       toast.success("জমা যোগ হয়েছে");
     } catch (err) {
