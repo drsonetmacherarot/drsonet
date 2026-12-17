@@ -220,12 +220,6 @@ export function SalarySheet({ month }: { month: string }) {
         </h2>
         <SectionEditButton editing={edit.editing} onChange={edit.onChange} section="বেতন" />
       </div>
-      <p className="mt-1 text-sm text-muted-foreground">
-        বাম কলামে কর্মচারীর নাম লিখুন (সব মাসে একই থাকবে), উপরে মাসের তারিখ — তারিখ দেখতে ডান-বামে
-        সরান। প্রতিদিনের বেতন ও অ্যাটেনডেন্স লিখে ঘরের বাইরে ক্লিক করলে সংরক্ষণ হবে এবং ঘরটি লক হয়ে
-        যাবে; আগে লেখা ঘর বদলাতে "এডিট" চাপুন, শেষে "সংরক্ষণ" — দুটোই কার্যক্রম পেজে লেখা থাকে।
-        দিনের মোট আয় ব্যয় পেজের বেতন কলামে যাবে।
-      </p>
       {error ? (
         <p className="mt-4 text-destructive">{error.message}</p>
       ) : isLoading || !data ? (

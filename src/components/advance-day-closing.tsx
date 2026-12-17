@@ -270,11 +270,7 @@ export function AdvanceDayClosing({
           {manualRow("debt_payment")}
           <CalculatedRow label="ধার পরিশোধের পর" value={totals.afterDebt} />
           {manualRow("purchase")}
-          <AutoRow
-            label="আজকের বিবিধ"
-            note="বিক্রেতাদের হিসাবের মোট বিবিধ থেকে আপনা-আপনি"
-            value={miscTotal}
-          />
+          <AutoRow label="আজকের বিবিধ" value={miscTotal} />
           <div className="border-t border-dashed py-4">
             <div className="mb-3 font-bold">হাতে ক্যাশ</div>
             <div className="flex flex-wrap items-center gap-2 text-sm sm:text-base">
