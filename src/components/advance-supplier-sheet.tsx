@@ -398,12 +398,6 @@ export function AdvanceSupplierSheet({
         </h2>
         <SectionEditButton editing={editing} onChange={edit.onChange} section="বিক্রেতাদের হিসাব" />
       </div>
-      <p className="mt-1 text-sm text-muted-foreground">
-        দিনের হিসাব উপর থেকে নিচে; খালি ঘরে লিখে বাইরে ক্লিক করলে সংরক্ষণ হবে এবং ঘরটি লক হয়ে যাবে।
-        অগ্রিম প্রদান ও অগ্রিম আদায়ে টাকা ও সাপ্লাইয়ারের নাম লিখে "ইনপুট" চাপুন — অগ্রিম খাতায়
-        যোগ হবে এবং ঘর ফাঁকা হয়ে নতুন লেনদেন লেখা যাবে। আগে লেখা ঘর বা অগ্রিমের লাইন বদলাতে / মুছতে
-        "এডিট" চাপুন, শেষে "সংরক্ষণ" — দুটোই কার্যক্রম পেজে লেখা থাকে।
-      </p>
       <SectionEditProvider value={edit.state}>
         <div className="mt-4 grid gap-4 md:grid-cols-2">
           {ADVANCE_NAMED_FIELDS.map(([k, l]) => (

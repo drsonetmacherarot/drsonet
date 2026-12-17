@@ -73,7 +73,7 @@ function AutoRow({
   name = label,
 }: {
   label: string;
-  note: string;
+  note?: string;
   value: number;
   /** Accessible name, when the label is also a box elsewhere on the page. */
   name?: string;
@@ -81,7 +81,8 @@ function AutoRow({
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 py-2">
       <span className="font-medium">
-        {label} <span className="text-xs font-normal text-muted-foreground">({note})</span>
+        {label}
+        {note && <span className="ml-1 text-xs font-normal text-muted-foreground">({note})</span>}
       </span>
       <span className="whitespace-nowrap font-semibold" aria-label={name}>
         ৳ {bn(value)}/-
@@ -243,10 +244,6 @@ export function AdvanceDayClosing({
           section="পুরো দিনের হিসাব"
         />
       </div>
-      <p className="print-hidden mt-2 text-sm text-muted-foreground">
-        খালি ঘরে টাকা লিখে বাইরে ক্লিক করলে সংরক্ষণ হয় এবং ঘরটি লক হয়ে যায়। আগে লেখা টাকা বদলাতে
-        "এডিট" চাপুন, বদলানো শেষে "সংরক্ষণ" চাপুন — দুটোই কার্যক্রম পেজে লেখা থাকে।
-      </p>
       <SectionEditProvider value={edit.state}>
         <div className="mt-4">
           {manualRow("opening_cash")}
@@ -262,24 +259,11 @@ export function AdvanceDayClosing({
                   .join(" ও ") + " আপনা-আপনি যোগ হয়"
               : undefined,
           )}
-          <AutoRow
-            label="পুর্বের জের আদায়"
-            note={
-              dagCollect.buyers > 0
-                ? `দাগ পেজে ${bn(dagCollect.buyers)} জন পাইকারের জমা থেকে আপনা-আপনি`
-                : "দাগ পেজে পাইকারের জমা থেকে আপনা-আপনি"
-            }
-            value={dagCollect.amount}
-          />
+          <AutoRow label="পুর্বের জের আদায়" value={dagCollect.amount} />
           <CalculatedRow label="মোট" value={totals.collections} />
           <AutoRow
             label="অগ্রিম আদায়"
             name="পুরো দিনের অগ্রিম আদায়"
-            note={
-              advanceCollect.lines > 0
-                ? `বিক্রেতাদের হিসাবে ${bn(advanceCollect.lines)}টি অগ্রিম আদায় থেকে আপনা-আপনি`
-                : "বিক্রেতাদের হিসাবের অগ্রিম আদায় থেকে আপনা-আপনি"
-            }
             value={advanceCollect.amount}
           />
           <CalculatedRow label="অগ্রিম আদায়সহ মোট" value={totals.withAdvance} />
