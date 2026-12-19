@@ -10,12 +10,20 @@ export type AndroidBridge = {
   printPdf(base64: string, jobName: string): void;
   /** Open Android's print dialog for the page currently shown in the WebView. */
   printPage(jobName: string): void;
+  /** Go back one page, or close the app when there is none (newer app builds). */
+  goBack?(): void;
 };
 
 export function androidBridge(): AndroidBridge | null {
   if (typeof window === "undefined") return null;
   const bridge = (window as unknown as { DrsonetAndroid?: Partial<AndroidBridge> }).DrsonetAndroid;
-  if (!bridge || typeof bridge.savePdf !== "function" || typeof bridge.printPdf !== "function" || typeof bridge.printPage !== "function") return null;
+  if (
+    !bridge ||
+    typeof bridge.savePdf !== "function" ||
+    typeof bridge.printPdf !== "function" ||
+    typeof bridge.printPage !== "function"
+  )
+    return null;
   return bridge as AndroidBridge;
 }
 
@@ -30,4 +38,34 @@ export function printPage(jobName = document.title) {
   const bridge = androidBridge();
   if (bridge) bridge.printPage(jobName);
   else window.print();
+}
+
+// The app's back button (newer app builds) first calls window.drsonetHandleBack(). It returns true when the
+// page dealt with the press itself (closed an open dialog, or asked before leaving unsaved work);
+// otherwise the app goes back a page, or closes when there is none.
+type BackHandler = () => boolean;
+const backHandlers: BackHandler[] = [];
+
+/** Lets a page take the app's back button while it is shown; returns the cleanup. */
+export function onAndroidBack(handler: BackHandler) {
+  backHandlers.push(handler);
+  return () => {
+    const i = backHandlers.lastIndexOf(handler);
+    if (i !== -1) backHandlers.splice(i, 1);
+  };
+}
+
+/** Back press from the app: an open dialog closes first, then the newest page handler decides. */
+export function handleAndroidBack() {
+  if (document.querySelector('[role="alertdialog"], [role="dialog"]')) {
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    return true;
+  }
+  for (let i = backHandlers.length - 1; i >= 0; i--) if (backHandlers[i]?.()) return true;
+  return false;
+}
+
+if (typeof window !== "undefined") {
+  (window as unknown as { drsonetHandleBack?: () => boolean }).drsonetHandleBack =
+    handleAndroidBack;
 }

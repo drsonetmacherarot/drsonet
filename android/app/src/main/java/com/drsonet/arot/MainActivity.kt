@@ -79,8 +79,16 @@ class MainActivity : Activity() {
 
     @Deprecated("Still called on all supported versions; the app does not opt in to predictive back.")
     override fun onBackPressed() {
-        if (webView.canGoBack()) webView.goBack()
-        else @Suppress("DEPRECATION") super.onBackPressed()
+        // Ask the page first (window.drsonetHandleBack, src/lib/android-bridge.ts): it closes an
+        // open dialog, or asks before leaving an unsaved chalan, and answers true when it did.
+        webView.evaluateJavascript(
+            "(function(){try{return !!(window.drsonetHandleBack&&window.drsonetHandleBack())}catch(e){return false}})()"
+        ) { handled -> if (handled != "true") goBackOrClose() }
+    }
+
+    /** One page back, or close the app when the WebView has no earlier page. */
+    fun goBackOrClose() {
+        if (webView.canGoBack()) webView.goBack() else finish()
     }
 
     override fun onDestroy() {

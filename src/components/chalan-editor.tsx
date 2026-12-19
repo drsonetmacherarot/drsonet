@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -25,7 +25,7 @@ import { NameSuggestInput, type NameOption } from "./name-suggest-input";
 
 const FISH_OPTIONS: NameOption[] = ["তে", "পা", "সি", "শিং"].map((name) => ({ name }));
 import { chalanOptions } from "@/lib/chalan-queries";
-import { androidBridge, dataUriBase64 } from "@/lib/android-bridge";
+import { androidBridge, dataUriBase64, onAndroidBack } from "@/lib/android-bridge";
 import {
   amount,
   bn,
@@ -173,6 +173,31 @@ export function ChalanEditor({
     enableBeforeUnload: () => guard.current && !leaveAllowed.current,
     withResolver: true,
   });
+  // The app's own back button (no earlier page to go back to, or any back press in newer app builds):
+  // ask in the same dialog, then let the app go back or close.
+  const [appBack, setAppBack] = useState(false);
+  useEffect(
+    () =>
+      onAndroidBack(() => {
+        if (!guard.current || leaveAllowed.current) return false;
+        setAppBack(true);
+        return true;
+      }),
+    [],
+  );
+  const stay = () => {
+    setAppBack(false);
+    leave.reset?.();
+  };
+  const go = () => {
+    if (appBack) {
+      setAppBack(false);
+      leaveAllowed.current = true;
+      const app = androidBridge();
+      if (app?.goBack) app.goBack();
+      else window.history.back();
+    } else leave.proceed?.();
+  };
   function changeRow(index: number, key: keyof Entry, value: string) {
     setRows((current) => current.map((row, i) => (i === index ? { ...row, [key]: value } : row)));
   }
@@ -673,7 +698,10 @@ export function ChalanEditor({
           laborOverride={chargeOverrides.labor_override}
         />
       )}
-      <AlertDialog open={leave.status === "blocked"}>
+      <AlertDialog
+        open={leave.status === "blocked" || appBack}
+        onOpenChange={(open) => !open && stay()}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
@@ -686,10 +714,10 @@ export function ChalanEditor({
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => leave.reset?.()}>না, এখানেই থাকব</AlertDialogCancel>
+            <AlertDialogCancel onClick={stay}>না, এখানেই থাকব</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              onClick={() => leave.proceed?.()}
+              onClick={go}
             >
               হ্যাঁ, বের হব
             </AlertDialogAction>

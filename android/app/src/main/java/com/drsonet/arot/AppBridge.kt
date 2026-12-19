@@ -50,6 +50,12 @@ class AppBridge(private val activity: MainActivity, private val webView: WebView
         }
     }
 
+    /** The page confirmed leaving (e.g. an unsaved chalan): go back, or close the app. */
+    @JavascriptInterface
+    fun goBack() {
+        main.post { activity.goBackOrClose() }
+    }
+
     @JavascriptInterface
     fun printPage(jobName: String) {
         main.post {

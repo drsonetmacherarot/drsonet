@@ -13,6 +13,7 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { Toaster } from "@/components/ui/sonner";
 import { ConfirmHost } from "@/components/confirm-dialog";
+import "@/lib/android-bridge"; // installs window.drsonetHandleBack for the app's back button
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 
