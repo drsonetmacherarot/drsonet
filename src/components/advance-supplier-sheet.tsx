@@ -20,6 +20,7 @@ import {
 } from "@/lib/advance";
 import { bn } from "@/lib/chalan-schema";
 import { NameSuggestInput, type NameOption } from "./name-suggest-input";
+import { askConfirm } from "./confirm-dialog";
 
 type Props = {
   entries: Array<{ supplier: string; field: string; amount: number; party?: string | null }>;
@@ -228,9 +229,13 @@ function AdvanceLine({
               disabled={busy}
               className="rounded p-1 text-destructive"
               aria-label={`${line.party} ${label} মুছুন`}
-              onClick={() => {
-                if (window.confirm(`${line.party} ৳${bn(line.amount)} ${label} মুছে ফেলবেন?`))
-                  void run(onRemove, `${label}: ${line.party} মুছে ফেলা হয়েছে`);
+              onClick={async () => {
+                const ok = await askConfirm({
+                  title: `${label} মুছে ফেলবেন?`,
+                  description: `${line.party} ৳${bn(line.amount)}`,
+                  confirmLabel: "হ্যাঁ, মুছুন",
+                });
+                if (ok) void run(onRemove, `${label}: ${line.party} মুছে ফেলা হয়েছে`);
               }}
             >
               <Trash2 size={14} />

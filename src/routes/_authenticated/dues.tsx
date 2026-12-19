@@ -14,13 +14,13 @@ import { chalanHead } from "@/lib/chalan-queries";
 import { bn } from "@/lib/chalan-schema";
 import { normalizeDigits } from "@/lib/account-schema";
 import type { Database } from "@/integrations/supabase/types";
+import { askConfirm } from "@/components/confirm-dialog";
 
 type Buyer = Database["public"]["Tables"]["buyers"]["Row"];
 
 export const Route = createFileRoute("/_authenticated/dues")({
   loader: ({ context }) => context.queryClient.ensureQueryData(buyersOptions),
-  head: () =>
-    chalanHead("খতিয়ান (দাগ)", "পাইকারদের নাম, ঠিকানা, ফোন ও চালানের সব হিসাব দেখুন।"),
+  head: () => chalanHead("খতিয়ান (দাগ)", "পাইকারদের নাম, ঠিকানা, ফোন ও চালানের সব হিসাব দেখুন।"),
   component: BuyerDirectory,
 });
 
@@ -60,7 +60,12 @@ function BuyerDirectory() {
   async function runMerge() {
     if (!editing || !mergeId) return;
     const other = buyers.find((b) => b.id === mergeId);
-    if (!window.confirm(`"${other?.name}"-এর সব চালান ও জমা "${editing.name}"-এ চলে যাবে। নিশ্চিত?`)) return;
+    const ok = await askConfirm({
+      title: "পাইকার একত্র করবেন?",
+      description: `"${other?.name}"-এর সব চালান ও জমা "${editing.name}"-এ চলে যাবে।`,
+      confirmLabel: "হ্যাঁ, একত্র করুন",
+    });
+    if (!ok) return;
     setBusy(true);
     try {
       await merge({ data: { keep: editing.id, drop: mergeId } });
@@ -113,7 +118,11 @@ function BuyerDirectory() {
   }
 
   return (
-    <Workspace module="buyers" title="খতিয়ান (দাগ)" caption="পাইকারের নামে ক্লিক করে তার সব চালানের হিসাব দেখুন">
+    <Workspace
+      module="buyers"
+      title="খতিয়ান (দাগ)"
+      caption="পাইকারের নামে ক্লিক করে তার সব চালানের হিসাব দেখুন"
+    >
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
         <label className="relative w-full max-w-md">
           <input
@@ -136,8 +145,16 @@ function BuyerDirectory() {
       {formOpen && (
         <form onSubmit={submit} className="mt-5 rounded-lg border border-border bg-card p-5">
           <div className="mb-4 flex items-center justify-between gap-3">
-            <h2 className="text-lg font-semibold">{editing ? "পাইকারের তথ্য সম্পাদনা" : "নতুন পাইকার"}</h2>
-            <Button type="button" variant="ghost" size="icon" aria-label="ফর্ম বন্ধ করুন" onClick={closeForm}>
+            <h2 className="text-lg font-semibold">
+              {editing ? "পাইকারের তথ্য সম্পাদনা" : "নতুন পাইকার"}
+            </h2>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label="ফর্ম বন্ধ করুন"
+              onClick={closeForm}
+            >
               <X />
             </Button>
           </div>
@@ -181,22 +198,44 @@ function BuyerDirectory() {
             <div className="mt-4 flex flex-wrap items-end gap-3 rounded-md border border-dashed border-border p-3">
               <label className="field-label">
                 অন্য পাইকারকে এই নামে একত্র করুন
-                <select aria-label="একত্র করার পাইকার" className="simple-input mt-2" value={mergeId} onChange={(e) => setMergeId(e.target.value)}>
+                <select
+                  aria-label="একত্র করার পাইকার"
+                  className="simple-input mt-2"
+                  value={mergeId}
+                  onChange={(e) => setMergeId(e.target.value)}
+                >
                   <option value="">বাছাই করুন</option>
-                  {buyers.filter((b) => b.id !== editing.id).map((b) => (
-                    <option key={b.id} value={b.id}>{b.name}</option>
-                  ))}
+                  {buyers
+                    .filter((b) => b.id !== editing.id)
+                    .map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
                 </select>
               </label>
-              <Button type="button" variant="outline" disabled={!mergeId || busy} onClick={() => void runMerge()}>একত্র করুন</Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!mergeId || busy}
+                onClick={() => void runMerge()}
+              >
+                একত্র করুন
+              </Button>
             </div>
           )}
-          {error && <div role="alert" className="error-message mt-4">{error}</div>}
+          {error && (
+            <div role="alert" className="error-message mt-4">
+              {error}
+            </div>
+          )}
           <div className="mt-4 flex gap-3">
             <Button type="submit" disabled={busy || (editing ? !canEdit : !canCreate)}>
               {busy ? "সংরক্ষণ হচ্ছে…" : "সংরক্ষণ"}
             </Button>
-            <Button type="button" variant="outline" onClick={closeForm}>বাতিল</Button>
+            <Button type="button" variant="outline" onClick={closeForm}>
+              বাতিল
+            </Button>
           </div>
         </form>
       )}
@@ -212,7 +251,11 @@ function BuyerDirectory() {
                 <th>নাম</th>
                 <th>ঠিকানা</th>
                 <th>ফোন</th>
-                {canEdit && <th><span className="sr-only">সম্পাদনা</span></th>}
+                {canEdit && (
+                  <th>
+                    <span className="sr-only">সম্পাদনা</span>
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -251,7 +294,9 @@ function BuyerDirectory() {
       ) : (
         <div className="empty-section">
           <BookOpen className="size-10" />
-          <p>{buyers.length ? "এই নামে কোনো পাইকার পাওয়া যায়নি" : "এখনও কোনো পাইকার যোগ করা হয়নি"}</p>
+          <p>
+            {buyers.length ? "এই নামে কোনো পাইকার পাওয়া যায়নি" : "এখনও কোনো পাইকার যোগ করা হয়নি"}
+          </p>
         </div>
       )}
     </Workspace>

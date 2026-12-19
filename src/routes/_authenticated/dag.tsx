@@ -24,6 +24,7 @@ import { dagLinesOptions, dagOptions } from "@/lib/dag-queries";
 import { CASH_SALE_NOTE } from "@/lib/chalan-cash";
 import { addPayment, deletePayment, getDag, saveNonrefundable } from "@/lib/dag.functions";
 import { hideBuyer } from "@/lib/buyers.functions";
+import { askConfirm } from "@/components/confirm-dialog";
 
 type DagQueryData = Awaited<ReturnType<typeof getDag>>;
 
@@ -355,9 +356,12 @@ function DeleteBuyerButton({
   const [busy, setBusy] = useState(false);
   async function run() {
     if (
-      !window.confirm(
-        `সতর্কতা: আপনি "${buyerName}" পাইকারকে ডিলিট করছেন।\n\nদাগ পেজ ও পাইকারের প্রোফাইল আর দেখা যাবে না। তার চালান, জমা ও আয় ব্যয়ের হিসাব অক্ষত থাকবে, কোনো টাকা কমবে না।\n\nনিশ্চিত করতে OK চাপুন।`,
-      )
+      !(await askConfirm({
+        title: `সতর্কতা: আপনি "${buyerName}" পাইকারকে ডিলিট করছেন`,
+        description:
+          "দাগ পেজ ও পাইকারের প্রোফাইল আর দেখা যাবে না। তার চালান, জমা ও আয় ব্যয়ের হিসাব অক্ষত থাকবে, কোনো টাকা কমবে না।",
+        confirmLabel: "হ্যাঁ, ডিলিট করুন",
+      }))
     )
       return;
     setBusy(true);

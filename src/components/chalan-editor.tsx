@@ -38,6 +38,7 @@ import {
   maundText,
 } from "@/lib/chalan-schema";
 import type { Database } from "@/integrations/supabase/types";
+import { askConfirm } from "./confirm-dialog";
 const logoUrl = "/logo.jpg";
 type Chalan = Database["public"]["Tables"]["chalans"]["Row"];
 type Entry = { buyer: string; fish: string; kg: string; fraction: string; rate: string };
@@ -101,7 +102,14 @@ export function ChalanEditor({
   const assign = useServerFn(assignChalanNumber);
   const remove = useServerFn(deleteChalan);
   async function removeChalan() {
-    if (!saved || !window.confirm("চালানটি মুছে ফেলবেন? দাগ থেকে এর টাকা সরে যাবে, জমা থেকে যাবে।"))
+    if (
+      !saved ||
+      !(await askConfirm({
+        title: "চালানটি মুছে ফেলবেন?",
+        description: "দাগ থেকে এর টাকা সরে যাবে, জমা থেকে যাবে।",
+        confirmLabel: "হ্যাঁ, মুছুন",
+      }))
+    )
       return;
     setBusy(true);
     try {

@@ -11,6 +11,7 @@ import { bn } from "@/lib/chalan-schema";
 import { supplierKey, suppliersFrom } from "@/lib/supplier";
 import { hideSupplier } from "@/lib/suppliers.functions";
 import { hiddenSuppliersOptions } from "@/lib/supplier-queries";
+import { askConfirm } from "@/components/confirm-dialog";
 
 export const Route = createFileRoute("/_authenticated/supplier-ledger")({
   loader: ({ context }) => context.queryClient.ensureQueryData(chalansOptions),
@@ -25,9 +26,12 @@ function DeleteSupplierButton({ name }: { name: string }) {
   const [busy, setBusy] = useState(false);
   async function run() {
     if (
-      !window.confirm(
-        `সতর্কতা: আপনি "${name}" সাপ্লাইয়ারকে ডিলিট করছেন।\n\nসাপ্লাইয়ার খতিয়ান থেকে এই নাম আর দেখা যাবে না। তার চালান ও সব হিসাব অক্ষত থাকবে, কোনো টাকা কমবে না। নতুন চালানে এই নাম লিখলে আবার দেখা যাবে।\n\nনিশ্চিত করতে OK চাপুন।`,
-      )
+      !(await askConfirm({
+        title: `সতর্কতা: আপনি "${name}" সাপ্লাইয়ারকে ডিলিট করছেন`,
+        description:
+          "সাপ্লাইয়ার খতিয়ান থেকে এই নাম আর দেখা যাবে না। তার চালান ও সব হিসাব অক্ষত থাকবে, কোনো টাকা কমবে না। নতুন চালানে এই নাম লিখলে আবার দেখা যাবে।",
+        confirmLabel: "হ্যাঁ, ডিলিট করুন",
+      }))
     )
       return;
     setBusy(true);

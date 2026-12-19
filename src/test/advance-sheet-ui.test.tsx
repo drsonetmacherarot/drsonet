@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AdvanceSupplierSheet } from "@/components/advance-supplier-sheet";
+import { ConfirmHost } from "@/components/confirm-dialog";
 
 describe("বিক্রেতাদের হিসাব sheet", () => {
   it("lets বক্সিস be added repeatedly and saves typed amounts", async () => {
@@ -119,16 +120,18 @@ describe("বিক্রেতাদের হিসাব অগ্রিম l
   it("edits and removes an added line in edit mode", async () => {
     const onAddEntry = vi.fn().mockResolvedValue({ ok: true });
     const onRemoveEntry = vi.fn().mockResolvedValue({ ok: true });
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     render(
-      <AdvanceSupplierSheet
-        entries={[
-          { supplier: "দৈনিক", field: "advance_paid:00mj4abc12", amount: 700, party: "করিম" },
-        ]}
-        onSave={vi.fn().mockResolvedValue({ ok: true })}
-        onAddEntry={onAddEntry}
-        onRemoveEntry={onRemoveEntry}
-      />,
+      <>
+        <ConfirmHost />
+        <AdvanceSupplierSheet
+          entries={[
+            { supplier: "দৈনিক", field: "advance_paid:00mj4abc12", amount: 700, party: "করিম" },
+          ]}
+          onSave={vi.fn().mockResolvedValue({ ok: true })}
+          onAddEntry={onAddEntry}
+          onRemoveEntry={onRemoveEntry}
+        />
+      </>,
     );
     expect(screen.queryByRole("button", { name: "করিম অগ্রিম প্রদান এডিট" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "বিক্রেতাদের হিসাব এডিট" }));
@@ -140,7 +143,16 @@ describe("বিক্রেতাদের হিসাব অগ্রিম l
     expect(onAddEntry).toHaveBeenCalledWith("দৈনিক", "advance_paid:00mj4abc12", 900, "করিম");
     await waitFor(() => expect(screen.queryByLabelText("করিম অগ্রিম প্রদান টাকা")).toBeNull());
     fireEvent.click(screen.getByRole("button", { name: "করিম অগ্রিম প্রদান মুছুন" }));
-    expect(onRemoveEntry).toHaveBeenCalledWith("দৈনিক", "advance_paid:00mj4abc12");
+    // The page's own dialog asks first; বাতিল keeps the line.
+    fireEvent.click(await screen.findByRole("button", { name: "না, বাতিল" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(onRemoveEntry).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "করিম অগ্রিম প্রদান মুছুন" }));
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent("করিম ৳৭০০");
+    fireEvent.click(screen.getByRole("button", { name: "হ্যাঁ, মুছুন" }));
+    await waitFor(() =>
+      expect(onRemoveEntry).toHaveBeenCalledWith("দৈনিক", "advance_paid:00mj4abc12"),
+    );
   });
 
   it("locks a saved box until এডিট and unlocks it again after সংরক্ষণ", () => {
