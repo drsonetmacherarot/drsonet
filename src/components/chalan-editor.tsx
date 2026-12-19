@@ -1,10 +1,20 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { Copy, Plus, Printer, Download, Save, Trash2, Pencil, ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Workspace, useAccess } from "./workspace";
 import { ChalanReceipt } from "./chalan-receipt";
 import { saveChalan, assignChalanNumber, deleteChalan } from "@/lib/chalans.functions";
@@ -116,6 +126,19 @@ export function ChalanEditor({
     suit: printed ? amount(suit) : 0,
     ...chargeOverrides,
   });
+  // নতুন চালান: leaving (the back button, a menu link) with something typed and not saved asks
+  // first, in a page dialog — the Android app's WebView shows no window.confirm.
+  const typed =
+    [supplier, address, phone].some((v) => v.trim() !== "") ||
+    rows.some((row) => Object.values(row).some((v) => v.trim() !== ""));
+  const leaveAllowed = useRef(false);
+  const guard = useRef(false);
+  guard.current = !saved && editing && typed;
+  const leave = useBlocker({
+    shouldBlockFn: () => guard.current && !leaveAllowed.current,
+    enableBeforeUnload: () => guard.current && !leaveAllowed.current,
+    withResolver: true,
+  });
   function changeRow(index: number, key: keyof Entry, value: string) {
     setRows((current) => current.map((row, i) => (i === index ? { ...row, [key]: value } : row)));
   }
@@ -155,6 +178,7 @@ export function ChalanEditor({
       void cache.invalidateQueries({ queryKey: ["dashboard", "owner"], refetchType: "none" });
       toast.success("চালান সংরক্ষণ হয়েছে");
       setEditing(false);
+      leaveAllowed.current = true;
       await navigate({ to: "/chalans/$id", params: { id: result.id } });
     } catch (err) {
       setError(err instanceof Error ? err.message : "সংরক্ষণ করা যায়নি");
@@ -626,6 +650,25 @@ export function ChalanEditor({
           laborOverride={chargeOverrides.labor_override}
         />
       )}
+      <AlertDialog open={leave.status === "blocked"}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>চালান বানানো থেকে বের হতে চাচ্ছেন?</AlertDialogTitle>
+            <AlertDialogDescription>
+              চালানটি এখনো সংরক্ষণ হয়নি। বের হলে লেখা সব হারিয়ে যাবে।
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => leave.reset?.()}>না, এখানেই থাকব</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => leave.proceed?.()}
+            >
+              হ্যাঁ, বের হব
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Workspace>
   );
 }
