@@ -145,14 +145,29 @@ export function ChalanEditor({
     suit: printed ? amount(suit) : 0,
     ...chargeOverrides,
   });
-  // নতুন চালান: leaving (the back button, a menu link) with something typed and not saved asks
-  // first, in a page dialog — the Android app's WebView shows no window.confirm.
-  const typed =
-    [supplier, address, phone].some((v) => v.trim() !== "") ||
-    rows.some((row) => Object.values(row).some((v) => v.trim() !== ""));
+  // Leaving a chalan being made or edited (the back button, a menu link) with unsaved changes asks
+  // first, in a page dialog — the Android app's WebView shows no window.confirm. Changes are
+  // anything differing from how the page opened (for a new chalan: anything typed).
+  const snapshot = JSON.stringify([
+    date,
+    numberInput,
+    supplier,
+    address,
+    phone,
+    rows,
+    rate,
+    suit,
+    tax,
+    labor,
+  ]);
+  const opened = useRef(snapshot);
+  const wasEditing = useRef(editing);
+  if (editing && !wasEditing.current) opened.current = snapshot; // এডিট pressed: start from here
+  wasEditing.current = editing;
+  const typed = opened.current !== snapshot;
   const leaveAllowed = useRef(false);
   const guard = useRef(false);
-  guard.current = !saved && editing && typed;
+  guard.current = editing && typed;
   const leave = useBlocker({
     shouldBlockFn: () => guard.current && !leaveAllowed.current,
     enableBeforeUnload: () => guard.current && !leaveAllowed.current,
@@ -661,9 +676,13 @@ export function ChalanEditor({
       <AlertDialog open={leave.status === "blocked"}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>চালান বানানো থেকে বের হতে চাচ্ছেন?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {saved ? "চালান সম্পাদনা" : "চালান বানানো"} থেকে বের হতে চাচ্ছেন?
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              চালানটি এখনো সংরক্ষণ হয়নি। বের হলে লেখা সব হারিয়ে যাবে।
+              {saved
+                ? "পরিবর্তনগুলো এখনো সংরক্ষণ হয়নি। বের হলে নতুন লেখা সব হারিয়ে যাবে।"
+                : "চালানটি এখনো সংরক্ষণ হয়নি। বের হলে লেখা সব হারিয়ে যাবে।"}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
