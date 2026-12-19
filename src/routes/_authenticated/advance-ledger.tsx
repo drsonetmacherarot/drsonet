@@ -12,7 +12,7 @@ import { NotebookText } from "lucide-react";
 import { Workspace } from "@/components/workspace";
 import { chalanHead } from "@/lib/chalan-queries";
 import { bn, dhakaDate } from "@/lib/chalan-schema";
-import { LEDGER_NAMES_LIST, LedgerTable } from "@/components/advance-ledger-table";
+import { LedgerTable } from "@/components/advance-ledger-table";
 import { getAdvanceLedger, updateAdvanceLedgerEntry } from "@/lib/advance.functions";
 import { monthStart, splitLedger } from "@/lib/advance-ledger";
 
@@ -63,7 +63,11 @@ function AdvanceLedger() {
     editMut.mutateAsync({ data: { id, amount, party } });
 
   return (
-    <Workspace module="advances" title="অগ্রিম খাতা" caption="ম্যানাজার পেজের অগ্রিম প্রদান ও অগ্রিম আদায়">
+    <Workspace
+      module="advances"
+      title="অগ্রিম খাতা"
+      caption="ম্যানাজার পেজের অগ্রিম প্রদান ও অগ্রিম আদায়"
+    >
       <div className="mt-6 flex flex-wrap items-end gap-3">
         <label className="grid gap-1 text-sm">
           শুরু
@@ -129,6 +133,7 @@ function AdvanceLedger() {
             total={ledger.paidTotal}
             empty="কোনো অগ্রিম প্রদান নেই"
             onEdit={onEdit}
+            names={names}
           />
           <LedgerTable
             title="অগ্রিম আদায়"
@@ -136,14 +141,10 @@ function AdvanceLedger() {
             total={ledger.collectedTotal}
             empty="কোনো অগ্রিম আদায় নেই"
             onEdit={onEdit}
+            names={names}
           />
         </>
       )}
-      <datalist id={LEDGER_NAMES_LIST}>
-        {names.map((n) => (
-          <option key={n} value={n} />
-        ))}
-      </datalist>
     </Workspace>
   );
 }

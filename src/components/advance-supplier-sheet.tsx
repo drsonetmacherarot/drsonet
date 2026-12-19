@@ -19,6 +19,7 @@ import {
   supplierSheetTotals,
 } from "@/lib/advance";
 import { bn } from "@/lib/chalan-schema";
+import { NameSuggestInput, type NameOption } from "./name-suggest-input";
 
 type Props = {
   entries: Array<{ supplier: string; field: string; amount: number; party?: string | null }>;
@@ -32,86 +33,6 @@ type Props = {
   /** The day shown, for the কার্যক্রম line of এডিট / সংরক্ষণ. */
   date?: string;
 };
-
-type NameOption = { name: string; note?: string | undefined };
-
-/**
- * Supplier name box: tapping it lists every supplier name (typing narrows the list); picking one
- * fills the box. A plain list rather than a <datalist>, which phones and the app show unreliably.
- */
-function NameSuggestInput({
-  label,
-  value,
-  options,
-  onChange,
-  onKeyDown,
-  placeholder,
-}: {
-  label: string;
-  value: string;
-  options: NameOption[];
-  onChange: (value: string) => void;
-  onKeyDown?: (e: KeyboardEvent) => void;
-  placeholder?: string;
-}) {
-  const [open, setOpen] = useState(false);
-  const typed = value.trim().toLowerCase();
-  const shown = options.filter(
-    (o) => !typed || (o.name.toLowerCase().includes(typed) && o.name.toLowerCase() !== typed),
-  );
-  return (
-    <div className="relative">
-      <input
-        aria-label={label}
-        autoComplete="off"
-        role="combobox"
-        aria-expanded={open && shown.length > 0}
-        className="simple-input w-full px-2 py-1"
-        placeholder={placeholder}
-        value={value}
-        onFocus={() => setOpen(true)}
-        onClick={() => setOpen(true)}
-        onBlur={() => setOpen(false)}
-        onChange={(e) => {
-          onChange(e.target.value);
-          setOpen(true);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") setOpen(false);
-          if (e.key === "Enter") setOpen(false);
-          onKeyDown?.(e);
-        }}
-      />
-      {open && shown.length > 0 && (
-        <ul
-          role="listbox"
-          aria-label={`${label} তালিকা`}
-          className="absolute left-0 right-0 top-full z-30 mt-1 max-h-60 overflow-y-auto rounded-md border border-border bg-popover text-sm text-popover-foreground shadow-lg"
-        >
-          {shown.map((o) => (
-            <li
-              key={o.name}
-              role="option"
-              aria-selected={false}
-              className="flex cursor-pointer items-center justify-between gap-2 px-3 py-2 hover:bg-secondary"
-              // mousedown, not click: the box's blur would close the list before a click lands.
-              onMouseDown={(e) => {
-                e.preventDefault();
-                onChange(o.name);
-                setOpen(false);
-              }}
-            >
-              <span className="truncate">{o.name}</span>
-              {o.note && (
-                <span className="whitespace-nowrap text-xs text-muted-foreground">{o.note}</span>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
 
 /**
  * অগ্রিম প্রদান / অগ্রিম আদায় cell: type amount and supplier name, press ইনপুট. The line goes to
