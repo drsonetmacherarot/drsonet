@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -21,6 +21,9 @@ import { saveChalan, assignChalanNumber, deleteChalan } from "@/lib/chalans.func
 import { buyersOptions } from "@/lib/buyer-queries";
 import { activeBuyerNames } from "@/lib/buyer-schema";
 import { nearBuyerNames } from "@/lib/dag";
+import { NameSuggestInput, type NameOption } from "./name-suggest-input";
+
+const FISH_OPTIONS: NameOption[] = ["তে", "পা", "সি", "শিং"].map((name) => ({ name }));
 import { chalanOptions } from "@/lib/chalan-queries";
 import { androidBridge, dataUriBase64 } from "@/lib/android-bridge";
 import {
@@ -54,6 +57,14 @@ export function ChalanEditor({
   const canViewBuyers =
     !!access?.isAdmin || !!access?.permissions.some((p) => p.module === "buyers" && p.can_view);
   const { data: buyers = [] } = useQuery({ ...buyersOptions, enabled: !!access && canViewBuyers });
+  const buyerOptions = useMemo<NameOption[]>(
+    () => activeBuyerNames(buyers).map((name) => ({ name })),
+    [buyers],
+  );
+  const supplierOptions = useMemo<NameOption[]>(
+    () => [...new Set(suggestions.map((s) => s.supplier_name))].map((name) => ({ name })),
+    [suggestions],
+  );
   const [editing, setEditing] = useState(!saved);
   const [date, setDate] = useState(saved?.date ?? dhakaDate());
   const [number, setNumber] = useState<number | null>(saved?.number ?? null);
@@ -325,15 +336,15 @@ export function ChalanEditor({
           )}
           <label className="field-label sm:col-span-2">
             বিক্রেতার নাম
-            <input
-              aria-label="বিক্রেতার নাম"
-              className="simple-input mt-2"
-              list="supplier-names"
+            <NameSuggestInput
+              label="বিক্রেতার নাম"
+              className="simple-input mt-2 w-full"
+              options={supplierOptions}
               value={supplier}
               disabled={!editing}
-              onChange={(e) => {
-                setSupplier(e.target.value);
-                const found = suggestions.find((s) => s.supplier_name === e.target.value);
+              onChange={(value) => {
+                setSupplier(value);
+                const found = suggestions.find((s) => s.supplier_name === value);
                 if (found) {
                   setAddress(found.address);
                   setPhone(found.phone);
@@ -367,21 +378,6 @@ export function ChalanEditor({
             />
           </label>
         </div>
-        <datalist id="supplier-names">
-          {[...new Set(suggestions.map((s) => s.supplier_name))].map((name) => (
-            <option key={name} value={name} />
-          ))}
-        </datalist>
-        <datalist id="buyer-names">
-          {activeBuyerNames(buyers).map((name) => (
-            <option key={name} value={name} />
-          ))}
-        </datalist>
-        <datalist id="fish-names">
-          {["তে", "পা", "সি", "শিং"].map((fish) => (
-            <option key={fish} value={fish} />
-          ))}
-        </datalist>
         <h2 className="my-6 text-center text-2xl font-semibold">চালান</h2>
         <div className="invoice-table-scroll">
           <table className="invoice-table">
@@ -399,22 +395,26 @@ export function ChalanEditor({
                   {(["buyer", "fish", "kg", "rate"] as const).map((key) => (
                     <td key={key}>
                       {editing ? (
-                        <input
-                          aria-label={`${{ buyer: "নাম", fish: "মাছের নাম", kg: "কেজি", rate: "দর" }[key]} ${index + 1}`}
-                          className="invoice-input"
-                          value={row[key]}
-                          inputMode={key === "buyer" || key === "fish" ? "text" : "decimal"}
-                          list={
-                            key === "buyer"
-                              ? "buyer-names"
-                              : key === "fish"
-                                ? "fish-names"
-                                : undefined
-                          }
-                          onChange={(e) => changeRow(index, key, e.target.value)}
-                          placeholder={key === "kg" ? "১২.৫" : ""}
-                          required={key !== "buyer"}
-                        />
+                        key === "buyer" || key === "fish" ? (
+                          <NameSuggestInput
+                            label={`${key === "buyer" ? "নাম" : "মাছের নাম"} ${index + 1}`}
+                            className="invoice-input"
+                            options={key === "buyer" ? buyerOptions : FISH_OPTIONS}
+                            value={row[key]}
+                            onChange={(value) => changeRow(index, key, value)}
+                            required={key !== "buyer"}
+                          />
+                        ) : (
+                          <input
+                            aria-label={`${{ kg: "কেজি", rate: "দর" }[key]} ${index + 1}`}
+                            className="invoice-input"
+                            value={row[key]}
+                            inputMode="decimal"
+                            onChange={(e) => changeRow(index, key, e.target.value)}
+                            placeholder={key === "kg" ? "১২.৫" : ""}
+                            required
+                          />
+                        )
                       ) : null}
                       {editing &&
                         key === "buyer" &&

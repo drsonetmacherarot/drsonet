@@ -4,15 +4,24 @@ import { toast } from "sonner";
 import { parseAdvanceAmount } from "@/lib/advance";
 import type { LedgerEntry } from "@/lib/advance-ledger";
 import { bn } from "@/lib/chalan-schema";
-
-export const LEDGER_NAMES_LIST = "advance-ledger-names";
+import { NameSuggestInput, type NameOption } from "./name-suggest-input";
 
 const showDate = (date: string) => new Date(`${date}T00:00:00`).toLocaleDateString("bn-BD");
 
 type EditFn = (id: string, amount: number, party: string) => Promise<unknown>;
 
 /** One ledger line; এডিট turns name and amount into boxes for fixing a wrong entry. */
-function LedgerRow({ row, serial, onEdit }: { row: LedgerEntry; serial: number; onEdit: EditFn }) {
+function LedgerRow({
+  row,
+  serial,
+  onEdit,
+  names,
+}: {
+  row: LedgerEntry;
+  serial: number;
+  onEdit: EditFn;
+  names: NameOption[];
+}) {
   const [editing, setEditing] = useState(false);
   const [amount, setAmount] = useState("");
   const [name, setName] = useState("");
@@ -50,13 +59,12 @@ function LedgerRow({ row, serial, onEdit }: { row: LedgerEntry; serial: number; 
       <td>{bn(serial)}</td>
       <td className="font-semibold">
         {editing ? (
-          <input
-            aria-label={`${bn(serial)} নং নাম`}
-            list={LEDGER_NAMES_LIST}
-            autoComplete="off"
+          <NameSuggestInput
+            label={`${bn(serial)} নং নাম`}
+            options={names}
             className="simple-input w-40 px-1 py-1"
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={setName}
             onKeyDown={onKeyDown}
           />
         ) : (
@@ -121,13 +129,17 @@ export function LedgerTable({
   total,
   empty,
   onEdit,
+  names = [],
 }: {
   title: string;
   rows: LedgerEntry[];
   total: number;
   empty: string;
   onEdit: EditFn;
+  /** Supplier names suggested in the name box while editing a line. */
+  names?: string[];
 }) {
+  const options = names.map((name) => ({ name }));
   return (
     <section aria-label={title} className="mt-6 rounded-xl border bg-card p-4 shadow-sm sm:p-6">
       <h2 className="text-xl font-bold text-primary">{title}</h2>
@@ -143,7 +155,7 @@ export function LedgerTable({
             </thead>
             <tbody>
               {rows.map((r, i) => (
-                <LedgerRow key={r.id} row={r} serial={i + 1} onEdit={onEdit} />
+                <LedgerRow key={r.id} row={r} serial={i + 1} onEdit={onEdit} names={options} />
               ))}
               <tr className="font-bold">
                 <td colSpan={4} className="text-right">
