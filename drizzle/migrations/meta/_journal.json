@@ -330,6 +330,13 @@
       "when": 1797400007000,
       "tag": "0046_hide_supplier",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797400008000,
+      "tag": "0047_security_hardening",
+      "breakpoints": true
     }
   ]
 }
