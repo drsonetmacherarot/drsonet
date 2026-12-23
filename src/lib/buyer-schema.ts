@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Database } from "@/integrations/supabase/types";
-import { itemSchema, lineAmount } from "./chalan-schema";
+import { buyerLineAmount, buyerRate, itemSchema } from "./chalan-schema";
 import { normalizeBuyerName } from "./dag";
 
 export const buyerSchema = z.object({
@@ -30,9 +30,12 @@ export function buyerChalanEntries(buyerName: string, chalans: BuyerChalan[]) {
         date: chalan.date,
         supplier_name: chalan.supplier_name,
         ...item,
+        // The buyer pays the চালান দর rounded up to the next ৫ (buyerRate).
+        chalanRate: item.rate,
+        rate: buyerRate(item.rate),
         weight: Number((item.kg + item.fraction).toFixed(8)),
-        total: lineAmount(item).total,
-        exact: lineAmount(item).exact,
+        total: buyerLineAmount(item).total,
+        exact: buyerLineAmount(item).exact,
       }));
   });
 }

@@ -28,8 +28,20 @@ export const chalanSchema = z.object({
   items: z.array(itemSchema).min(1).max(100),
   commission_rate: z.number().finite().min(0, "আড়ৎ ০-১০০% দিন").max(100, "আড়ৎ ০-১০০% দিন"),
   suit: z.number().finite().min(0, "সুট ০ বা তার বেশি দিন").max(100000000).default(0),
-  tax_override: z.number().finite().min(0, "খাজনা ০ বা তার বেশি দিন").max(100000000).nullable().default(null),
-  labor_override: z.number().finite().min(0, "কুলি ০ বা তার বেশি দিন").max(100000000).nullable().default(null),
+  tax_override: z
+    .number()
+    .finite()
+    .min(0, "খাজনা ০ বা তার বেশি দিন")
+    .max(100000000)
+    .nullable()
+    .default(null),
+  labor_override: z
+    .number()
+    .finite()
+    .min(0, "কুলি ০ বা তার বেশি দিন")
+    .max(100000000)
+    .nullable()
+    .default(null),
 });
 export type ChalanInput = z.infer<typeof chalanSchema>;
 export type ChalanItem = z.infer<typeof itemSchema>;
@@ -38,21 +50,42 @@ export function lineAmount(row: Pick<ChalanItem, "kg" | "fraction" | "rate">) {
   const exact = Number(((row.kg + row.fraction) * row.rate).toFixed(8));
   return { exact, total: Math.floor(exact) };
 }
+/**
+ * পাইকারের দর: the arot sells only at multiples of ৳5 (১১৫, ১২০, ১২৫…). A chalan rate between them
+ * (it comes from সুট taken off the supplier) goes up to the next ৫ for the buyer: ১১১–১১৪ → ১১৫,
+ * ১১৬–১১৯ → ১২০; ১১৫ stays ১১৫. Same rule as public.buyer_rate in the database.
+ */
+export function buyerRate(rate: number) {
+  if (!Number.isFinite(rate) || rate <= 0) return rate;
+  return Math.ceil(Number((rate / 5).toFixed(8))) * 5;
+}
+/** A chalan line as the buyer pays it (দাগ / খতিয়ান): weight × পাইকারের দর. */
+export function buyerLineAmount(row: Pick<ChalanItem, "kg" | "fraction" | "rate">) {
+  return lineAmount({ ...row, rate: buyerRate(row.rate) });
+}
 export const ASSOCIATION_FEE = 30;
 export const PER_MAUND_FEE = 20;
 export const KG_PER_MAUND = 40;
 export const DEFAULT_COMMISSION_RATE = 4;
 export function chalanTotals(
-  data: Pick<ChalanInput, "items" | "commission_rate"> & Partial<Pick<ChalanInput, "suit" | "tax_override" | "labor_override">>,
+  data: Pick<ChalanInput, "items" | "commission_rate"> &
+    Partial<Pick<ChalanInput, "suit" | "tax_override" | "labor_override">>,
 ) {
   const weight = Number(data.items.reduce((sum, row) => sum + row.kg + row.fraction, 0).toFixed(8));
   const gross = data.items.reduce((sum, row) => sum + lineAmount(row).total, 0);
   // Round up to the next 10 taka (25 → 30).
-  const perMaund = Math.ceil(Number(((weight / KG_PER_MAUND) * PER_MAUND_FEE).toFixed(8)) / 10) * 10;
+  const perMaund =
+    Math.ceil(Number(((weight / KG_PER_MAUND) * PER_MAUND_FEE).toFixed(8)) / 10) * 10;
   // আড়ৎ is always a round figure: up to the next 10 taka (231 → 240).
   const commission = Math.ceil(Number(((gross * data.commission_rate) / 100).toFixed(8)) / 10) * 10;
   const suit = data.suit ?? 0;
-  const charges = { association: ASSOCIATION_FEE, tax: data.tax_override ?? perMaund, labor: data.labor_override ?? perMaund, commission, suit };
+  const charges = {
+    association: ASSOCIATION_FEE,
+    tax: data.tax_override ?? perMaund,
+    labor: data.labor_override ?? perMaund,
+    commission,
+    suit,
+  };
   const expenses = charges.association + charges.tax + charges.labor + charges.commission + suit;
   return { weight, gross, ...charges, expenses, net: gross - expenses };
 }
