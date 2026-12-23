@@ -30,10 +30,13 @@ function BuyerLedger() {
     kind: "line" | "pay" | "nonref";
     amount: number;
     label: string;
+    /** চালানের সারি only: ওজন (কেজি) and পাইকারের দর. */
+    weight?: number;
+    rate?: number;
     payment?: { id: string; date: string; amount: number; note: string };
   };
   const ledger: LedgerRow[] = [
-    ...entries.map((e) => ({ date: e.date, kind: "line" as const, amount: e.exact, label: `${e.fish} — ${e.supplier_name}` })),
+    ...entries.map((e) => ({ date: e.date, kind: "line" as const, amount: e.exact, label: `${e.fish} — ${e.supplier_name}`, weight: e.weight, rate: e.rate })),
     ...payments.map((p) => ({ date: p.date, kind: "pay" as const, amount: -p.amount, label: p.note || "জমা", payment: p })),
     ...nonrefundable.map((n) => ({ date: n.date, kind: "nonref" as const, amount: -n.amount, label: "অফেরতযোগ্য (দাগ)" })),
   ];
@@ -92,13 +95,15 @@ function BuyerLedger() {
       </div>
       <h2 className="section-head">লেনদেন ও চলতি বাকি</h2>
       <div className="invoice-table-scroll mb-6">
-        <table className="data-table min-w-[560px]">
-          <thead><tr>{["তারিখ", "বিবরণ", "বিক্রি", "জমা", "বাকি"].map((l) => <th key={l}>{l}</th>)}<th><span className="sr-only">জমা সম্পাদনা</span></th></tr></thead>
+        <table className="data-table min-w-[720px]">
+          <thead><tr>{["তারিখ", "বিবরণ", "ওজন", "দর", "বিক্রি", "জমা", "বাকি"].map((l) => <th key={l}>{l}</th>)}<th><span className="sr-only">জমা সম্পাদনা</span></th></tr></thead>
           <tbody>
             {[...statement].reverse().map((row, i) => (
               <tr key={i}>
                 <td className="whitespace-nowrap">{new Date(`${row.date}T00:00:00`).toLocaleDateString("bn-BD")}</td>
                 <td>{row.label}</td>
+                <td className="whitespace-nowrap">{row.weight === undefined ? "" : `${bn(row.weight)} কেজি`}</td>
+                <td className="whitespace-nowrap">{row.rate === undefined ? "" : `৳ ${bn(row.rate)}`}</td>
                 <td>{row.amount > 0 ? `৳ ${money(row.amount)}` : ""}</td>
                 <td>{row.amount < 0 ? `৳ ${money(-row.amount)}` : ""}</td>
                 <td className="font-semibold">৳ {money(row.balance)}</td>
