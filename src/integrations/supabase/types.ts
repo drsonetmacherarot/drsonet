@@ -272,6 +272,48 @@ export type Database = {
           },
         ];
       };
+      buyer_old_dues: {
+        Row: {
+          amount: number;
+          buyer_id: string;
+          created_at: string;
+          created_by: string;
+          date: string;
+          id: string;
+          note: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount: number;
+          buyer_id: string;
+          created_at?: string;
+          created_by?: string;
+          date: string;
+          id?: string;
+          note?: string;
+          updated_at?: string;
+        };
+        Update: {
+          amount?: number;
+          buyer_id?: string;
+          created_at?: string;
+          created_by?: string;
+          date?: string;
+          id?: string;
+          note?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "buyer_old_dues_buyer_id_fkey";
+            columns: ["buyer_id"];
+            isOneToOne: false;
+            referencedRelation: "buyers";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       buyer_payments: {
         Row: {
           amount: number;

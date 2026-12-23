@@ -145,3 +145,61 @@ export const mergeBuyers = createServerFn({ method: "POST" })
     if (error) throw new Error("পাইকার একত্র করা যায়নি (শুধু মালিক পারবেন)");
     return { ok: true };
   });
+
+/** পুরাতন দাগ typed by hand for one buyer, between two dates (both included). */
+export const listOldDues = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ buyerId: z.uuid(), from: z.iso.date(), to: z.iso.date() }))
+  .handler(async ({ context, data }) => {
+    const { data: rows, error } = await context.supabase
+      .from("buyer_old_dues")
+      .select("id,date,amount,note")
+      .eq("buyer_id", data.buyerId)
+      .gte("date", data.from)
+      .lte("date", data.to)
+      .order("date", { ascending: false })
+      .order("created_at", { ascending: false });
+    if (error) throw new Error("পুরাতন দাগ পাওয়া যায়নি");
+    return rows.map((r) => ({ ...r, amount: Number(r.amount) }));
+  });
+
+const oldDueInput = z.object({
+  id: z.uuid().optional(),
+  buyerId: z.uuid(),
+  date: z.iso.date(),
+  amount: z.number().finite().positive("টাকার অঙ্ক দিন").max(100000000),
+  note: z.string().trim().max(200).default(""),
+});
+
+/** Adds (or, with id, edits) a hand-typed পুরাতন দাগ. It must be before the দাগ day it is added on. */
+export const saveOldDue = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(oldDueInput)
+  .handler(async ({ context, data }) => {
+    const today = new Date(Date.now() + 6 * 3600_000).toISOString().slice(0, 10);
+    if (data.date > today) throw new Error("ভবিষ্যতের তারিখে পুরাতন দাগ দেওয়া যাবে না");
+    const row = { buyer_id: data.buyerId, date: data.date, amount: data.amount, note: data.note };
+    const { error } = data.id
+      ? await context.supabase
+          .from("buyer_old_dues")
+          .update({ ...row, updated_at: new Date().toISOString() })
+          .eq("id", data.id)
+      : await context.supabase
+          .from("buyer_old_dues")
+          .insert({ ...row, created_by: context.userId });
+    if (error) throw new Error("পুরাতন দাগ সংরক্ষণ করা যায়নি অথবা অনুমতি নেই");
+    return { ok: true };
+  });
+
+/** Owner only: removes a hand-typed পুরাতন দাগ. */
+export const removeOldDue = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ id: z.uuid() }))
+  .handler(async ({ context, data }) => {
+    const { error, count } = await context.supabase
+      .from("buyer_old_dues")
+      .delete({ count: "exact" })
+      .eq("id", data.id);
+    if (error || !count) throw new Error("মুছে ফেলা যায়নি — শুধু মালিক মুছতে পারেন");
+    return { ok: true };
+  });

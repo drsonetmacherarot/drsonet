@@ -24,10 +24,10 @@ export const Route = createFileRoute("/_authenticated/dues_/$id")({
 function BuyerLedger() {
   const { id } = Route.useParams();
   const { data } = useSuspenseQuery(buyerOptions(id));
-  const { buyer, entries, payments, nonrefundable } = data;
+  const { buyer, entries, payments, nonrefundable, oldDues } = data;
   type LedgerRow = {
     date: string;
-    kind: "line" | "pay" | "nonref";
+    kind: "line" | "old" | "pay" | "nonref";
     amount: number;
     label: string;
     /** চালানের সারি only: ওজন (কেজি) and পাইকারের দর. */
@@ -37,10 +37,11 @@ function BuyerLedger() {
   };
   const ledger: LedgerRow[] = [
     ...entries.map((e) => ({ date: e.date, kind: "line" as const, amount: e.exact, label: `${e.fish} — ${e.supplier_name}`, weight: e.weight, rate: e.rate })),
+    ...oldDues.map((o) => ({ date: o.date, kind: "old" as const, amount: o.amount, label: o.note ? `পুরাতন দাগ (হাতে লেখা) — ${o.note}` : "পুরাতন দাগ (হাতে লেখা)" })),
     ...payments.map((p) => ({ date: p.date, kind: "pay" as const, amount: -p.amount, label: p.note || "জমা", payment: p })),
     ...nonrefundable.map((n) => ({ date: n.date, kind: "nonref" as const, amount: -n.amount, label: "অফেরতযোগ্য (দাগ)" })),
   ];
-  ledger.sort((a, b) => a.date.localeCompare(b.date) || (a.kind === "line" ? -1 : 1));
+  ledger.sort((a, b) => a.date.localeCompare(b.date) || (a.kind === "line" || a.kind === "old" ? -1 : 1));
   let running = 0;
   const statement = ledger.map((row) => ({ ...row, balance: (running = Math.round((running + row.amount) * 100) / 100) }));
   const totalWeight = entries.reduce((sum, entry) => sum + entry.weight, 0);

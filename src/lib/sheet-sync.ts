@@ -130,6 +130,18 @@ export const SHEET_TABLES: SheetTable[] = [
     ],
   },
   {
+    table: "buyer_old_dues",
+    title: "ডাটা - পুরাতন দাগ (হাতে লেখা)",
+    key: "id",
+    columns: [
+      ["তারিখ", (r) => text(r.date)],
+      ["পাইকার", buyer],
+      ["টাকা", (r) => num(r.amount)],
+      ["নোট", (r) => text(r.note)],
+      ["সময়", (r) => time(r.created_at)],
+    ],
+  },
+  {
     table: "advance_entries",
     title: "ডাটা - বিক্রেতাদের হিসাব",
     key: "id",

@@ -82,7 +82,14 @@ export const getBuyer = createServerFn({ method: "GET" })
       .eq("buyer_id", data.id)
       .gt("amount", 0)
       .order("date", { ascending: false });
+    // পুরাতন দাগ typed by hand on the দাগ page: a charge like a chalan line.
+    const oldDues = await context.supabase
+      .from("buyer_old_dues")
+      .select("id,date,amount,note")
+      .eq("buyer_id", data.id)
+      .order("date", { ascending: false });
     return {
+      oldDues: (oldDues.data ?? []).map((o) => ({ ...o, amount: Number(o.amount) })),
       payments: (payments.data ?? []).map((p) => ({ ...p, amount: Number(p.amount) })),
       nonrefundable: (nonrefundable.data ?? []).map((n) => ({ ...n, amount: Number(n.amount) })),
       buyer: buyerResult.data,

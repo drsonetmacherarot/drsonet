@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useRef, useState, type FormEvent } from "react";
-import { ChevronLeft, ChevronRight, Search, Trash2, UserX } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pencil, Plus, Search, Trash2, UserX } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { BuyerDetailsEditor } from "@/components/buyer-details-editor";
@@ -20,9 +20,16 @@ import {
   normalizeBuyerName,
   type DagRow,
 } from "@/lib/dag";
-import { dagLinesOptions, dagOptions } from "@/lib/dag-queries";
+import { dagLinesOptions, dagOptions, oldDuesOptions } from "@/lib/dag-queries";
 import { CASH_SALE_NOTE } from "@/lib/chalan-cash";
-import { addPayment, deletePayment, getDag, saveNonrefundable } from "@/lib/dag.functions";
+import {
+  addPayment,
+  deletePayment,
+  getDag,
+  removeOldDue,
+  saveNonrefundable,
+  saveOldDue,
+} from "@/lib/dag.functions";
 import { hideBuyer } from "@/lib/buyers.functions";
 import { askConfirm } from "@/components/confirm-dialog";
 
@@ -56,11 +63,13 @@ function DagPage() {
   const canPay =
     !!access?.isAdmin ||
     !!access?.permissions.some((p) => p.module === "dues" && (p.can_create || p.can_edit));
+  const canEditDues =
+    !!access?.isAdmin || !!access?.permissions.some((p) => p.module === "dues" && p.can_edit);
   const [query, setQuery] = useState("");
   const [hideZero, setHideZero] = useState(false);
   const [open, setOpen] = useState<{
     buyerId: string;
-    view: "row" | "fresh" | "old";
+    view: "row" | "fresh" | "old" | "addOld";
     from?: string;
     to?: string;
   }>();
@@ -223,9 +232,22 @@ function DagPage() {
                     <span className="px-2 text-muted-foreground">—</span>
                   )}
                 </td>
-                {oldSlots(row.old).map((slot, i) => (
+                {oldSlots(row.old).map((slot, i, slots) => (
                   <td key={i} className="p-1 text-right">
-                    {slot ? (
+                    {!slot && canPay && slots.indexOf(null) === i ? (
+                      <button
+                        type="button"
+                        className="ml-auto flex size-11 items-center justify-center rounded-md text-primary hover:bg-primary/10"
+                        aria-label={`${nameOf.get(row.buyerId)} পুরাতন দাগ যোগ`}
+                        title="পুরাতন দাগ হাতে যোগ করুন"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setOpen({ buyerId: row.buyerId, view: "addOld" });
+                        }}
+                      >
+                        <Plus size={18} />
+                      </button>
+                    ) : slot ? (
                       <button
                         type="button"
                         className="min-h-11 w-full whitespace-nowrap px-2 text-right text-primary underline-offset-4 hover:underline"
@@ -310,8 +332,21 @@ function DagPage() {
               <SheetHeader>
                 <SheetTitle>{nameOf.get(open.buyerId)}</SheetTitle>
               </SheetHeader>
-              {open.view === "fresh" ? (
-                <FreshLines buyerId={open.buyerId} from={open.from ?? date} to={open.to ?? date} />
+              {open.view === "addOld" ? (
+                <OldDueForm
+                  buyerId={open.buyerId}
+                  dagDate={date}
+                  onDone={() => setOpen(undefined)}
+                />
+              ) : open.view === "fresh" ? (
+                <FreshLines
+                  buyerId={open.buyerId}
+                  from={open.from ?? date}
+                  to={open.to ?? date}
+                  dagDate={date}
+                  canEdit={canEditDues}
+                  isAdmin={!!access?.isAdmin}
+                />
               ) : open.view === "old" ? (
                 <OldAccounts
                   row={selected}
@@ -326,6 +361,7 @@ function DagPage() {
                   isAdmin={!!access?.isAdmin}
                   payments={data.payments.filter((p) => p.buyer_id === open.buyerId)}
                   onDeleted={() => setOpen(undefined)}
+                  onAddOld={() => setOpen({ buyerId: open.buyerId, view: "addOld" })}
                 />
               )}
             </>
@@ -600,43 +636,71 @@ function NonrefundableCell({
   );
 }
 
-function FreshLines({ buyerId, from, to }: { buyerId: string; from: string; to: string }) {
+function FreshLines({
+  buyerId,
+  from,
+  to,
+  dagDate,
+  canEdit,
+  isAdmin,
+}: {
+  buyerId: string;
+  from: string;
+  to: string;
+  dagDate: string;
+  canEdit: boolean;
+  isAdmin: boolean;
+}) {
   const { data, isPending } = useQuery(dagLinesOptions(buyerId, from, to));
+  const { data: hand = [] } = useQuery(oldDuesOptions(buyerId, from, to));
   if (isPending) return <p className="p-4">লোড হচ্ছে…</p>;
   return (
     <div className="overflow-x-auto p-4">
-      <p className="mb-4 text-sm text-muted-foreground">
-        দর বা নতুন হিসাব বদলাতে চালান খুলে সম্পাদনা করুন।
-      </p>
-      <table className="data-table min-w-[560px]">
-        <thead>
-          <tr>
-            {["চালান", "বিক্রেতা", "মাছ", "ওজন", "দর", "টাকা"].map((l) => (
-              <th key={l}>{l}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {(data ?? []).map((line, i) => (
-            <tr key={`${line.chalan_id}-${i}`}>
-              <td>
-                <Link
-                  to="/chalans/$id"
-                  params={{ id: line.chalan_id }}
-                  className="font-semibold text-primary underline"
-                >
-                  {line.number === null ? "খুলুন" : bn(line.number)}
-                </Link>
-              </td>
-              <td>{line.supplier_name}</td>
-              <td>{line.fish}</td>
-              <td>{bn(line.weight)} কেজি</td>
-              <td>৳ {bn(line.rate)}</td>
-              <td className="font-semibold">৳ {money(line.exact)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {hand.length > 0 && (
+        <HandOldDues
+          buyerId={buyerId}
+          dues={hand}
+          dagDate={dagDate}
+          canEdit={canEdit}
+          isAdmin={isAdmin}
+        />
+      )}
+      {((data ?? []).length > 0 || hand.length === 0) && (
+        <>
+          <p className="mb-4 text-sm text-muted-foreground">
+            দর বা নতুন হিসাব বদলাতে চালান খুলে সম্পাদনা করুন।
+          </p>
+          <table className="data-table min-w-[560px]">
+            <thead>
+              <tr>
+                {["চালান", "বিক্রেতা", "মাছ", "ওজন", "দর", "টাকা"].map((l) => (
+                  <th key={l}>{l}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {(data ?? []).map((line, i) => (
+                <tr key={`${line.chalan_id}-${i}`}>
+                  <td>
+                    <Link
+                      to="/chalans/$id"
+                      params={{ id: line.chalan_id }}
+                      className="font-semibold text-primary underline"
+                    >
+                      {line.number === null ? "খুলুন" : bn(line.number)}
+                    </Link>
+                  </td>
+                  <td>{line.supplier_name}</td>
+                  <td>{line.fish}</td>
+                  <td>{bn(line.weight)} কেজি</td>
+                  <td>৳ {bn(line.rate)}</td>
+                  <td className="font-semibold">৳ {money(line.exact)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
     </div>
   );
 }
@@ -678,6 +742,7 @@ function RowDetail({
   isAdmin,
   payments,
   onDeleted,
+  onAddOld,
 }: {
   row: DagRow;
   buyer: { id: string; name: string; address: string; phone: string };
@@ -686,6 +751,7 @@ function RowDetail({
   isAdmin: boolean;
   payments: Array<{ id: string; amount: number; note: string }>;
   onDeleted: () => void;
+  onAddOld: () => void;
 }) {
   const add = useServerFn(addPayment);
   const remove = useServerFn(deletePayment);
@@ -747,6 +813,12 @@ function RowDetail({
         </span>
         <span className="flex flex-wrap gap-2">
           <BuyerDetailsEditor buyer={buyer} />
+          {canPay && (
+            <Button variant="outline" onClick={onAddOld}>
+              <Plus />
+              পুরাতন দাগ যোগ
+            </Button>
+          )}
           {isAdmin && (
             <DeleteBuyerButton buyerId={buyer.id} buyerName={buyer.name} onDeleted={onDeleted} />
           )}
@@ -812,5 +884,189 @@ function RowDetail({
         </form>
       )}
     </div>
+  );
+}
+
+const refreshDag = (cache: ReturnType<typeof useQueryClient>) =>
+  Promise.all([
+    cache.invalidateQueries({ queryKey: ["dag"] }),
+    cache.invalidateQueries({ queryKey: ["buyers"] }),
+    cache.invalidateQueries({ queryKey: ["buyer"] }),
+  ]);
+
+/**
+ * পুরাতন দাগ typed by hand (an old due from before the app, or one missed on a chalan): a past date
+ * and an amount. It shows in the পুরাতন columns like that day's chalan sales and counts in মোট /
+ * অবশিষ্ট, the খতিয়ান and the sheet. With `due`, edits that one.
+ */
+function OldDueForm({
+  buyerId,
+  dagDate,
+  due,
+  onDone,
+}: {
+  buyerId: string;
+  dagDate: string;
+  due?: { id: string; date: string; amount: number; note: string };
+  onDone: () => void;
+}) {
+  const save = useServerFn(saveOldDue);
+  const cache = useQueryClient();
+  const latest = shift(dagDate, -1);
+  const [day, setDay] = useState(due?.date ?? latest);
+  const [value, setValue] = useState(due ? String(due.amount) : "");
+  const [note, setNote] = useState(due?.note ?? "");
+  const [busy, setBusy] = useState(false);
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const sum = amount(value);
+    if (!(sum > 0)) return void toast.error("টাকার অঙ্ক দিন");
+    if (!day || day > latest)
+      return void toast.error(`তারিখ ${short(dagDate)}-এর আগের হতে হবে, তবেই পুরাতনে দেখাবে`);
+    setBusy(true);
+    try {
+      await save({ data: { id: due?.id, buyerId, date: day, amount: sum, note } });
+      await refreshDag(cache);
+      toast.success(due ? "পুরাতন দাগ সম্পাদনা হয়েছে" : "পুরাতন দাগ যোগ হয়েছে");
+      onDone();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "সংরক্ষণ করা যায়নি");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form
+      onSubmit={submit}
+      className="grid gap-3 p-4 sm:grid-cols-[auto_1fr_1fr_auto] sm:items-end"
+    >
+      {!due && <p className="text-sm text-muted-foreground sm:col-span-4">পুরাতন দাগ হাতে যোগ</p>}
+      <label className="field-label">
+        তারিখ
+        <input
+          type="date"
+          aria-label="পুরাতন দাগের তারিখ"
+          className="simple-input mt-2"
+          max={latest}
+          value={day}
+          onChange={(e) => setDay(e.target.value)}
+          required
+        />
+      </label>
+      <label className="field-label">
+        টাকা
+        <input
+          aria-label="পুরাতন দাগের টাকা"
+          inputMode="decimal"
+          className="simple-input mt-2"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          autoFocus={!due}
+          required
+        />
+      </label>
+      <label className="field-label">
+        নোট (ইচ্ছা হলে)
+        <input
+          aria-label="পুরাতন দাগের নোট"
+          className="simple-input mt-2"
+          value={note}
+          maxLength={200}
+          onChange={(e) => setNote(e.target.value)}
+        />
+      </label>
+      <span className="flex gap-2">
+        <Button type="submit" disabled={busy}>
+          সংরক্ষণ
+        </Button>
+        <Button type="button" variant="outline" onClick={onDone}>
+          বাতিল
+        </Button>
+      </span>
+    </form>
+  );
+}
+
+/** The hand-typed পুরাতন দাগ in a চালান-lines view, with এডিট (দাগ edit) and ডিলিট (owner). */
+function HandOldDues({
+  buyerId,
+  dues,
+  dagDate,
+  canEdit,
+  isAdmin,
+}: {
+  buyerId: string;
+  dues: Array<{ id: string; date: string; amount: number; note: string }>;
+  dagDate: string;
+  canEdit: boolean;
+  isAdmin: boolean;
+}) {
+  const remove = useServerFn(removeOldDue);
+  const cache = useQueryClient();
+  const [editing, setEditing] = useState<string>();
+  async function del(due: { id: string; date: string; amount: number }) {
+    const ok = await askConfirm({
+      title: "পুরাতন দাগ মুছে ফেলবেন?",
+      description: `${short(due.date)} — ৳${money(due.amount)}। পাইকারের বাকি থেকে এই টাকা সরে যাবে।`,
+      confirmLabel: "হ্যাঁ, মুছুন",
+    });
+    if (!ok) return;
+    try {
+      await remove({ data: { id: due.id } });
+      await refreshDag(cache);
+      toast.success("পুরাতন দাগ মুছে ফেলা হয়েছে");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "মুছা যায়নি");
+    }
+  }
+  return (
+    <section className="mb-5">
+      <h3 className="mb-2 font-semibold">হাতে লেখা পুরাতন দাগ</h3>
+      <ul className="divide-y divide-border rounded-lg border border-border">
+        {dues.map((due) =>
+          editing === due.id ? (
+            <li key={due.id}>
+              <OldDueForm
+                buyerId={buyerId}
+                dagDate={dagDate}
+                due={due}
+                onDone={() => setEditing(undefined)}
+              />
+            </li>
+          ) : (
+            <li key={due.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
+              <span>
+                <span className="font-semibold">{short(due.date)}</span>
+                {due.note && <span className="ml-2 text-muted-foreground">{due.note}</span>}
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="mr-2 font-semibold text-primary">৳ {money(due.amount)}</span>
+                {canEdit && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`পুরাতন দাগ ${short(due.date)} এডিট`}
+                    onClick={() => setEditing(due.id)}
+                  >
+                    <Pencil size={16} />
+                  </Button>
+                )}
+                {isAdmin && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="text-destructive"
+                    aria-label={`পুরাতন দাগ ${short(due.date)} ডিলিট`}
+                    onClick={() => void del(due)}
+                  >
+                    <Trash2 size={16} />
+                  </Button>
+                )}
+              </span>
+            </li>
+          ),
+        )}
+      </ul>
+    </section>
   );
 }
