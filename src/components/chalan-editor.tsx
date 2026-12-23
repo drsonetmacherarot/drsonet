@@ -528,7 +528,30 @@ export function ChalanEditor({
                           aria-label={`সারি মুছুন ${index + 1}`}
                           title="সারি মুছুন"
                           disabled={rows.length === 1}
-                          onClick={() => setRows(rows.filter((_, i) => i !== index))}
+                          onClick={async () => {
+                            // A row with anything typed asks first; an empty row goes at once.
+                            const filled = Object.values(row).some((v) => v.trim() !== "");
+                            if (
+                              filled &&
+                              !(await askConfirm({
+                                title: `${bn(index + 1)} নং সারি মুছে ফেলবেন?`,
+                                description: [
+                                  [
+                                    row.buyer,
+                                    row.fish,
+                                    row.kg && `${row.kg} কেজি`,
+                                    row.rate && `দর ${row.rate}`,
+                                  ]
+                                    .filter((v) => v && v.trim() !== "")
+                                    .join(" — "),
+                                  "এই সারিতে লেখা সব মুছে যাবে।",
+                                ],
+                                confirmLabel: "হ্যাঁ, মুছুন",
+                              }))
+                            )
+                              return;
+                            setRows((current) => current.filter((_, i) => i !== index));
+                          }}
                         >
                           <Trash2 size={16} />
                         </Button>
