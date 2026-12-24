@@ -83,3 +83,41 @@ export async function printReceipt(receipt: HTMLElement) {
   win.print();
   setTimeout(() => frame.isConnected && frame.remove(), 120_000);
 }
+
+/**
+ * A plain A4 PDF of an element drawn off screen (e.g. the দাগ চালান-lines statement). Long content
+ * runs onto more pages.
+ */
+export async function renderStatementPdf(element: HTMLElement) {
+  await document.fonts.ready;
+  const canvas = await toCanvas(element, {
+    pixelRatio: 2,
+    cacheBust: false,
+    backgroundColor: "#ffffff",
+  });
+  const pdf = new jsPDF({ unit: "pt", format: "a4", orientation: "portrait", compress: true });
+  const margin = 28;
+  const width = pdf.internal.pageSize.getWidth() - margin * 2;
+  const pageHeight = pdf.internal.pageSize.getHeight() - margin * 2;
+  const sliceHeight = Math.floor((pageHeight * canvas.width) / width);
+  for (let top = 0; top < canvas.height; top += sliceHeight) {
+    if (top > 0) pdf.addPage();
+    const slice = document.createElement("canvas");
+    slice.width = canvas.width;
+    slice.height = Math.min(sliceHeight, canvas.height - top);
+    const context = slice.getContext("2d");
+    if (!context) throw new Error("PDF তৈরি করা যায়নি");
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, slice.width, slice.height);
+    context.drawImage(canvas, 0, top, canvas.width, slice.height, 0, 0, slice.width, slice.height);
+    pdf.addImage(
+      slice.toDataURL("image/jpeg", 0.92),
+      "JPEG",
+      margin,
+      margin,
+      width,
+      (slice.height * width) / canvas.width,
+    );
+  }
+  return pdf;
+}

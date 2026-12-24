@@ -1,8 +1,17 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useRef, useState, type FormEvent } from "react";
-import { ChevronLeft, ChevronRight, Pencil, Plus, Search, Trash2, UserX } from "lucide-react";
+import { useRef, useState, type FormEvent, type Ref } from "react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  UserX,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { BuyerDetailsEditor } from "@/components/buyer-details-editor";
@@ -32,6 +41,7 @@ import {
 } from "@/lib/dag.functions";
 import { hideBuyer } from "@/lib/buyers.functions";
 import { askConfirm } from "@/components/confirm-dialog";
+import { androidBridge, dataUriBase64 } from "@/lib/android-bridge";
 
 type DagQueryData = Awaited<ReturnType<typeof getDag>>;
 
@@ -341,6 +351,7 @@ function DagPage() {
               ) : open.view === "fresh" ? (
                 <FreshLines
                   buyerId={open.buyerId}
+                  buyerName={nameOf.get(open.buyerId) ?? "পাইকার"}
                   from={open.from ?? date}
                   to={open.to ?? date}
                   dagDate={date}
@@ -638,6 +649,7 @@ function NonrefundableCell({
 
 function FreshLines({
   buyerId,
+  buyerName,
   from,
   to,
   dagDate,
@@ -645,6 +657,7 @@ function FreshLines({
   isAdmin,
 }: {
   buyerId: string;
+  buyerName: string;
   from: string;
   to: string;
   dagDate: string;
@@ -653,9 +666,54 @@ function FreshLines({
 }) {
   const { data, isPending } = useQuery(dagLinesOptions(buyerId, from, to));
   const { data: hand = [] } = useQuery(oldDuesOptions(buyerId, from, to));
+  const [busy, setBusy] = useState(false);
+  const statement = useRef<HTMLDivElement>(null);
   if (isPending) return <p className="p-4">লোড হচ্ছে…</p>;
+  const lines = data ?? [];
+  async function downloadPdf() {
+    if (!statement.current) return;
+    setBusy(true);
+    try {
+      const { renderStatementPdf } = await import("@/lib/chalan-pdf");
+      const pdf = await renderStatementPdf(statement.current);
+      // Bengali letters get lost in some browsers' download names, so the name is plain ASCII.
+      const fileName = `dag-${from === to ? from : `${from}_${to}`}-${buyerId.slice(0, 6)}.pdf`;
+      const app = androidBridge();
+      if (app) app.savePdf(dataUriBase64(pdf.output("datauristring")), fileName);
+      else {
+        const url = URL.createObjectURL(pdf.output("blob"));
+        const link = Object.assign(document.createElement("a"), { href: url, download: fileName });
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "PDF তৈরি করা যায়নি");
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <div className="overflow-x-auto p-4">
+      {(lines.length > 0 || hand.length > 0) && (
+        <div className="mb-4 flex justify-end">
+          <Button variant="outline" disabled={busy} onClick={() => void downloadPdf()}>
+            <Download />
+            {busy ? "PDF তৈরি হচ্ছে…" : "PDF ডাউনলোড"}
+          </Button>
+        </div>
+      )}
+      <div className="invoice-export-stage" aria-hidden="true">
+        <DagStatement
+          ref={statement}
+          buyerName={buyerName}
+          from={from}
+          to={to}
+          lines={lines}
+          hand={hand}
+        />
+      </div>
       {hand.length > 0 && (
         <HandOldDues
           buyerId={buyerId}
@@ -1068,5 +1126,109 @@ function HandOldDues({
         )}
       </ul>
     </section>
+  );
+}
+
+const longDate = (d: string) =>
+  `${bn(Number(d.slice(8)))}/${bn(Number(d.slice(5, 7)))}/${bn(Number(d.slice(0, 4)))}`;
+
+/** The PDF page of a দাগ চালান-lines view: always a full table, whatever the screen size. */
+function DagStatement({
+  ref,
+  buyerName,
+  from,
+  to,
+  lines,
+  hand,
+}: {
+  ref: Ref<HTMLDivElement>;
+  buyerName: string;
+  from: string;
+  to: string;
+  lines: Array<{
+    chalan_id: string;
+    date: string;
+    number: number | null;
+    supplier_name: string;
+    fish: string;
+    weight: number;
+    rate: number;
+    exact: number;
+  }>;
+  hand: Array<{ id: string; date: string; amount: number; note: string }>;
+}) {
+  const cell = { border: "1px solid #bac9cc", padding: "8px 10px", textAlign: "left" } as const;
+  const right = { ...cell, textAlign: "right" } as const;
+  const total = lines.reduce((s, l) => s + l.exact, 0) + hand.reduce((s, h) => s + h.amount, 0);
+  const kg = lines.reduce((s, l) => s + l.weight, 0);
+  const multiDay = from !== to || hand.some((h) => h.date !== from);
+  return (
+    <div
+      ref={ref}
+      style={{ width: 794, padding: 32, background: "#ffffff", color: "#172e38", fontSize: 16 }}
+    >
+      <div style={{ textAlign: "center", fontSize: 24, fontWeight: 700 }}>ডাঃ সনেট মাছের আড়ৎ</div>
+      <div style={{ textAlign: "center", marginTop: 4, fontSize: 18 }}>দাগ — চালানের হিসাব</div>
+      <div style={{ display: "flex", justifyContent: "space-between", margin: "20px 0 12px" }}>
+        <span>
+          পাইকার: <strong>{buyerName}</strong>
+        </span>
+        <span>
+          তারিখ:{" "}
+          <strong>{from === to ? longDate(from) : `${longDate(from)} — ${longDate(to)}`}</strong>
+        </span>
+      </div>
+      <table style={{ width: "100%", borderCollapse: "collapse" }}>
+        <thead>
+          <tr style={{ background: "#eef4f4" }}>
+            {[...(multiDay ? ["তারিখ"] : []), "চালান", "বিক্রেতা", "মাছ", "ওজন", "দর", "টাকা"].map(
+              (h, i, all) => (
+                <th key={h} style={i >= all.length - 3 ? right : cell}>
+                  {h}
+                </th>
+              ),
+            )}
+          </tr>
+        </thead>
+        <tbody>
+          {[
+            ...hand.map((h) => ({ date: h.date, hand: h, line: undefined })),
+            ...lines.map((l) => ({ date: l.date, hand: undefined, line: l })),
+          ]
+            .sort((x, y) => x.date.localeCompare(y.date))
+            .map(({ hand: h, line: l }, i) =>
+              h ? (
+                <tr key={h.id}>
+                  {multiDay && <td style={cell}>{longDate(h.date)}</td>}
+                  <td style={cell} colSpan={5}>
+                    পুরাতন দাগ (হাতে লেখা){h.note ? ` — ${h.note}` : ""}
+                  </td>
+                  <td style={right}>৳ {money(h.amount)}</td>
+                </tr>
+              ) : l ? (
+                <tr key={`${l.chalan_id}-${i}`}>
+                  {multiDay && <td style={cell}>{longDate(l.date)}</td>}
+                  <td style={cell}>{l.number === null ? "—" : bn(l.number)}</td>
+                  <td style={cell}>{l.supplier_name}</td>
+                  <td style={cell}>{l.fish}</td>
+                  <td style={right}>{bn(l.weight)} কেজি</td>
+                  <td style={right}>৳ {bn(l.rate)}</td>
+                  <td style={right}>৳ {money(l.exact)}</td>
+                </tr>
+              ) : null,
+            )}
+        </tbody>
+        <tfoot>
+          <tr style={{ background: "#eef4f4", fontWeight: 700 }}>
+            <td style={cell} colSpan={multiDay ? 4 : 3}>
+              মোট
+            </td>
+            <td style={right}>{kg ? `${bn(Number(kg.toFixed(3)))} কেজি` : ""}</td>
+            <td style={right} />
+            <td style={right}>৳ {money(total)}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
   );
 }
