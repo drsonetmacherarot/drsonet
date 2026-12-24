@@ -69,3 +69,33 @@ describe("দাগ", () => {
     expect(nearBuyerNames("হায়দার", ["হায়দার"])).toBeNull();
   });
 });
+
+describe("জমা meant for one day's দাগ", () => {
+  const entries = [
+    { buyer_id: "b", entry_date: "2026-12-01", charge: 1000, paid: 0 },
+    { buyer_id: "b", entry_date: "2026-12-02", charge: 500, paid: 0 },
+    { buyer_id: "b", entry_date: "2026-12-03", charge: 0, paid: 700 },
+  ];
+  const aimed = [{ buyer_id: "b", date: "2026-12-03", for_date: "2026-12-02", amount: 300 }];
+  it("settles its own day; the rest goes oldest first", () => {
+    const { rows } = computeDag(["b"], entries, "2026-12-04", aimed);
+    expect(rows[0]!.old).toEqual({ "2026-12-01": 600, "2026-12-02": 200 });
+    expect(rows[0]!.remaining).toBe(800);
+  });
+  it("is shown against its day on the day it is paid", () => {
+    const { rows } = computeDag(["b"], entries, "2026-12-03", aimed);
+    expect(rows[0]!.old).toEqual({ "2026-12-01": 1000, "2026-12-02": 500 });
+    expect(rows[0]!.paidOld).toEqual({ "2026-12-02": 300 });
+    expect(rows[0]!.remaining).toBe(800);
+  });
+  it("moves anything over that day's due to the oldest day", () => {
+    const { rows } = computeDag(["b"], entries, "2026-12-04", [{ ...aimed[0]!, amount: 700 }]);
+    expect(rows[0]!.old).toEqual({ "2026-12-01": 800 });
+  });
+  it("leaves the total alone when that day's দাগ is gone", () => {
+    const { rows } = computeDag(["b"], entries, "2026-12-04", [
+      { ...aimed[0]!, for_date: "2026-11-30" },
+    ]);
+    expect(rows[0]!.remaining).toBe(800);
+  });
+});

@@ -272,6 +272,42 @@ export type Database = {
           },
         ];
       };
+      buyer_dag_edits: {
+        Row: {
+          amount: number;
+          buyer_id: string;
+          date: string;
+          id: string;
+          updated_at: string;
+          updated_by: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount: number;
+          buyer_id: string;
+          date: string;
+          id?: string;
+          updated_at?: string;
+          updated_by?: string;
+        };
+        Update: {
+          amount?: number;
+          buyer_id?: string;
+          date?: string;
+          id?: string;
+          updated_at?: string;
+          updated_by?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "buyer_dag_edits_buyer_id_fkey";
+            columns: ["buyer_id"];
+            isOneToOne: false;
+            referencedRelation: "buyers";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       buyer_old_dues: {
         Row: {
           amount: number;
@@ -322,6 +358,7 @@ export type Database = {
           created_at: string;
           created_by: string;
           date: string;
+          for_date: string | null;
           id: string;
           note: string;
         };
@@ -333,6 +370,7 @@ export type Database = {
           created_at?: string;
           created_by?: string;
           date: string;
+          for_date?: string | null;
           id?: string;
           note?: string;
         };
@@ -343,6 +381,7 @@ export type Database = {
           created_at?: string;
           created_by?: string;
           date?: string;
+          for_date?: string | null;
           id?: string;
           note?: string;
         };

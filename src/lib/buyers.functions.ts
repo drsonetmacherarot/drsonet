@@ -72,7 +72,7 @@ export const getBuyer = createServerFn({ method: "GET" })
     if (chalanResult.error) throw new Error("পাইকারের চালানের তথ্য পাওয়া যায়নি");
     const payments = await context.supabase
       .from("buyer_payments")
-      .select("id,date,amount,note")
+      .select("id,date,amount,note,for_date")
       .eq("buyer_id", data.id)
       .order("date", { ascending: false });
     // দাগ অফেরতযোগ্য comes off the buyer's dues like a payment.
@@ -88,12 +88,30 @@ export const getBuyer = createServerFn({ method: "GET" })
       .select("id,date,amount,note")
       .eq("buyer_id", data.id)
       .order("date", { ascending: false });
+    // দাগ edits: a signed difference on a day (chalans unchanged), never taking the day below zero.
+    const edits = await context.supabase
+      .from("buyer_dag_edits")
+      .select("id,date,amount")
+      .eq("buyer_id", data.id)
+      .neq("amount", 0);
+    if (payments.error || nonrefundable.error || oldDues.error || edits.error)
+      throw new Error("পাইকারের জমা ও দাগের তথ্য পাওয়া যায়নি");
+    const entries = buyerChalanEntries(buyerResult.data.name, chalanResult.data ?? []);
+    const dayTotal = (date: string) =>
+      entries.filter((e) => e.date === date).reduce((s, e) => s + e.exact, 0) +
+      (oldDues.data ?? [])
+        .filter((o) => o.date === date)
+        .reduce((s, o) => s + Number(o.amount), 0);
     return {
+      edits: (edits.data ?? []).map((e) => ({
+        ...e,
+        amount: Math.max(Number(e.amount), -dayTotal(e.date)),
+      })),
       oldDues: (oldDues.data ?? []).map((o) => ({ ...o, amount: Number(o.amount) })),
       payments: (payments.data ?? []).map((p) => ({ ...p, amount: Number(p.amount) })),
       nonrefundable: (nonrefundable.data ?? []).map((n) => ({ ...n, amount: Number(n.amount) })),
       buyer: buyerResult.data,
-      entries: buyerChalanEntries(buyerResult.data.name, chalanResult.data ?? []),
+      entries,
     };
   });
 

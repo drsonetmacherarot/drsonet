@@ -66,6 +66,8 @@ export type ReportData = {
   }>;
   /** dag_entries for every date (charge already has অফেরতযোগ্য taken off). */
   dagEntries: Array<{ buyer_id: string; entry_date: string; charge: Num; paid: Num }>;
+  /** জমা meant for one day's দাগ. */
+  targeted?: Array<{ buyer_id: string; date: string; for_date: string | null; amount: Num }>;
   nonrefundable: Array<{ buyer_id: string; date: string; amount: Num }>;
   /** advance_ledger rows (অগ্রিম প্রদান / আদায় lines), oldest first. */
   ledger: Array<{ date: string; field: string; name: string; address: string; amount: Num }>;
@@ -284,6 +286,7 @@ export function dagReport(d: ReportData): Report {
     active.map((b) => b.id),
     dagEntries(d),
     d.today,
+    (d.targeted ?? []).map((p) => ({ ...p, amount: n(p.amount) })),
   );
   const nonref = new Map(
     d.nonrefundable.filter((e) => e.date === d.today).map((e) => [e.buyer_id, n(e.amount)]),

@@ -24,10 +24,10 @@ export const Route = createFileRoute("/_authenticated/dues_/$id")({
 function BuyerLedger() {
   const { id } = Route.useParams();
   const { data } = useSuspenseQuery(buyerOptions(id));
-  const { buyer, entries, payments, nonrefundable, oldDues } = data;
+  const { buyer, entries, payments, nonrefundable, oldDues, edits } = data;
   type LedgerRow = {
     date: string;
-    kind: "line" | "old" | "pay" | "nonref";
+    kind: "line" | "old" | "edit" | "pay" | "nonref";
     amount: number;
     label: string;
     /** চালানের সারি only: ওজন (কেজি) and পাইকারের দর. */
@@ -37,11 +37,13 @@ function BuyerLedger() {
   };
   const ledger: LedgerRow[] = [
     ...entries.map((e) => ({ date: e.date, kind: "line" as const, amount: e.exact, label: `${e.fish} — ${e.supplier_name}`, weight: e.weight, rate: e.rate })),
-    ...oldDues.map((o) => ({ date: o.date, kind: "old" as const, amount: o.amount, label: o.note ? `পুরাতন দাগ (হাতে লেখা) — ${o.note}` : "পুরাতন দাগ (হাতে লেখা)" })),
-    ...payments.map((p) => ({ date: p.date, kind: "pay" as const, amount: -p.amount, label: p.note || "জমা", payment: p })),
+    ...oldDues.map((o) => ({ date: o.date, kind: "old" as const, amount: o.amount, label: o.note ? `দাগ (হাতে লেখা) — ${o.note}` : "দাগ (হাতে লেখা)" })),
+    ...edits.map((e) => ({ date: e.date, kind: "edit" as const, amount: e.amount, label: "দাগ এডিট" })),
+    ...payments.map((p) => ({ date: p.date, kind: "pay" as const, amount: -p.amount, label: p.for_date ? `জমা (${bn(Number(p.for_date.slice(8)))}/${bn(Number(p.for_date.slice(5, 7)))} তারিখের দাগ)${p.note ? ` — ${p.note}` : ""}` : p.note || "জমা", payment: p })),
     ...nonrefundable.map((n) => ({ date: n.date, kind: "nonref" as const, amount: -n.amount, label: "অফেরতযোগ্য (দাগ)" })),
   ];
-  ledger.sort((a, b) => a.date.localeCompare(b.date) || (a.kind === "line" || a.kind === "old" ? -1 : 1));
+  const rank = { line: 0, old: 1, edit: 2, nonref: 3, pay: 4 };
+  ledger.sort((a, b) => a.date.localeCompare(b.date) || rank[a.kind] - rank[b.kind]);
   let running = 0;
   const statement = ledger.map((row) => ({ ...row, balance: (running = Math.round((running + row.amount) * 100) / 100) }));
   const totalWeight = entries.reduce((sum, entry) => sum + entry.weight, 0);

@@ -886,6 +886,26 @@ svg {
     display: none;
   }
 }
+/* দাগ cards: the জমা form gets its own full line so it never runs out of the card. */
+@media screen {
+  table.dag-table.stacked .dag-pay {
+    grid-column: 1 / -1;
+  }
+  @media (min-width: 641px) {
+    table.dag-table.stacked .dag-pay {
+      grid-column: span 2;
+    }
+  }
+  table.dag-table.stacked .dag-pay form {
+    justify-content: flex-start;
+  }
+  table.dag-table.stacked td:not(:first-child) > button {
+    padding-left: 0;
+    padding-right: 0;
+    text-align: left;
+    justify-content: flex-start;
+  }
+}
 /* আয় ব্যয় and বেতন grids: dates run across, so give each date box a fixed width. */
 table[data-no-stack] .simple-input {
   width: 88px;

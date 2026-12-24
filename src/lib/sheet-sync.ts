@@ -142,6 +142,17 @@ export const SHEET_TABLES: SheetTable[] = [
     ],
   },
   {
+    table: "buyer_dag_edits",
+    title: "ডাটা - দাগ এডিট",
+    key: "id",
+    columns: [
+      ["তারিখ", (r) => text(r.date)],
+      ["পাইকার", buyer],
+      ["কম/বেশি টাকা", (r) => num(r.amount)],
+      ["সময়", (r) => time(r.updated_at)],
+    ],
+  },
+  {
     table: "advance_entries",
     title: "ডাটা - বিক্রেতাদের হিসাব",
     key: "id",

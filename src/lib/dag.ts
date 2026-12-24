@@ -4,6 +4,13 @@ export const normalizeBuyerName = (name: string) =>
   normalizeDigits(name).trim().replace(/\s+/g, " ").toLowerCase();
 
 export type DagEntry = { buyer_id: string; entry_date: string; charge: number; paid: number };
+/** A জমা meant for one day's দাগ (buyer_payments.for_date), paid on `date`. */
+export type TargetedPayment = {
+  buyer_id: string;
+  date: string;
+  for_date: string | null;
+  amount: number;
+};
 export type DagRow = {
   buyerId: string;
   fresh: number;
@@ -11,17 +18,28 @@ export type DagRow = {
   oldSum: number;
   credit: number;
   paidToday: number;
+  /** Part of paidToday meant for one older day's দাগ, by that day. */
+  paidOld: Record<string, number>;
   total: number;
   remaining: number;
 };
 const round = (value: number) => Math.round(value * 100) / 100;
 
-/** FIFO: earlier payments settle the oldest unpaid date first. */
-export function computeDag(buyerIds: string[], entries: DagEntry[], date: string) {
+/**
+ * Earlier payments settle the oldest unpaid date first, except `targeted` ones, which settle their
+ * own day (anything over that day's unpaid amount goes to the oldest date like the rest).
+ */
+export function computeDag(
+  buyerIds: string[],
+  entries: DagEntry[],
+  date: string,
+  targeted: TargetedPayment[] = [],
+) {
   const rows: DagRow[] = buyerIds.map((buyerId) => {
     const mine = entries
       .filter((entry) => entry.buyer_id === buyerId)
       .sort((a, b) => a.entry_date.localeCompare(b.entry_date));
+    const aimed = targeted.filter((p) => p.buyer_id === buyerId && p.for_date);
     const dues: Array<{ date: string; amount: number }> = [];
     let credit = 0;
     for (const entry of mine.filter((e) => e.entry_date < date)) {
@@ -29,6 +47,12 @@ export function computeDag(buyerIds: string[], entries: DagEntry[], date: string
       if (entry.charge > 0) dues.push({ date: entry.entry_date, amount: Number(entry.charge) });
       else credit -= Number(entry.charge);
       credit += Number(entry.paid);
+      for (const pay of aimed.filter((p) => p.date === entry.entry_date)) {
+        const due = dues.find((d) => d.date === pay.for_date);
+        const used = Math.min(due?.amount ?? 0, Number(pay.amount));
+        if (due) due.amount = round(due.amount - used);
+        credit = round(credit - used);
+      }
       for (const due of dues) {
         const used = Math.min(due.amount, credit);
         due.amount = round(due.amount - used);
@@ -38,11 +62,14 @@ export function computeDag(buyerIds: string[], entries: DagEntry[], date: string
     const today = mine.find((e) => e.entry_date === date);
     const fresh = round(Number(today?.charge ?? 0));
     const paidToday = round(Number(today?.paid ?? 0));
+    const paidOld: Record<string, number> = {};
+    for (const pay of aimed.filter((p) => p.date === date))
+      paidOld[pay.for_date!] = round((paidOld[pay.for_date!] ?? 0) + Number(pay.amount));
     const old: Record<string, number> = {};
     for (const due of dues) if (due.amount > 0) old[due.date] = due.amount;
     const oldSum = round(Object.values(old).reduce((s, v) => s + v, 0));
     const total = round(fresh + oldSum - credit);
-    return { buyerId, fresh, old, oldSum, credit, paidToday, total, remaining: round(total - paidToday) };
+    return { buyerId, fresh, old, oldSum, credit, paidToday, paidOld, total, remaining: round(total - paidToday) };
   });
   const columns = [...new Set(rows.flatMap((row) => Object.keys(row.old)))].sort();
   return { rows, columns };

@@ -2,32 +2,80 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
+/** Reads every row, 1000 at a time (the API never returns more than 1000 in one go). */
+async function allRows<T>(
+  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>,
+): Promise<{ data: T[]; error: unknown }> {
+  const rows: T[] = [];
+  for (;;) {
+    const { data, error } = await page(rows.length, rows.length + 999);
+    if (error) return { data: rows, error };
+    rows.push(...(data ?? []));
+    if ((data ?? []).length < 1000) return { data: rows, error: null };
+  }
+}
+
 const dateInput = z.object({ date: z.iso.date() });
 
 export const getDag = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator(dateInput)
   .handler(async ({ context, data }) => {
-    const [buyers, entries, payments, nonrefundable] = await Promise.all([
+    const [buyers, entries, payments, nonrefundable, targeted, edits] = await Promise.all([
       context.supabase
         .from("buyers")
         .select("id,name,address,phone,active")
         .is("hidden_at", null)
         .order("name"),
-      context.supabase.rpc("dag_entries", { _until: data.date }),
+      allRows((a, b) =>
+        context.supabase
+          .rpc("dag_entries", { _until: data.date })
+          .order("buyer_id")
+          .order("entry_date")
+          .range(a, b),
+      ),
       context.supabase
         .from("buyer_payments")
-        .select("id,buyer_id,amount,note,created_at")
+        .select("id,buyer_id,amount,note,created_at,for_date")
         .eq("date", data.date)
         .order("created_at"),
       context.supabase.from("buyer_nonrefundable").select("buyer_id,amount").eq("date", data.date),
+      allRows((a, b) =>
+        context.supabase
+          .from("buyer_payments")
+          .select("buyer_id,date,for_date,amount")
+          .not("for_date", "is", null)
+          .lte("date", data.date)
+          .order("id")
+          .range(a, b),
+      ),
+      allRows((a, b) =>
+        context.supabase
+          .from("buyer_dag_edits")
+          .select("buyer_id,date,amount")
+          .neq("amount", 0)
+          .lte("date", data.date)
+          .order("id")
+          .range(a, b),
+      ),
     ]);
-    if (buyers.error || entries.error || payments.error || nonrefundable.error)
+    if (
+      buyers.error ||
+      entries.error ||
+      payments.error ||
+      nonrefundable.error ||
+      targeted.error ||
+      edits.error
+    )
       throw new Error("দাগ দেখার অনুমতি নেই অথবা তথ্য পাওয়া যায়নি");
     return {
       buyers: buyers.data,
       entries: entries.data.map((e) => ({ ...e, charge: Number(e.charge), paid: Number(e.paid) })),
       payments: payments.data.map((p) => ({ ...p, amount: Number(p.amount) })),
+      /** জমা meant for one day's দাগ. */
+      targeted: targeted.data.map((p) => ({ ...p, amount: Number(p.amount) })),
+      /** দাগ edits: signed difference added to that day's দাগ. Chalans are never changed. */
+      edits: edits.data.map((e) => ({ ...e, amount: Number(e.amount) })),
       /** অফেরতযোগ্য per buyer for this date (already subtracted from নতুন by dag_entries; also আয় ব্যয় অফের). */
       nonrefundable: Object.fromEntries(
         nonrefundable.data.map((n) => [n.buyer_id, Number(n.amount)]),
@@ -86,14 +134,19 @@ export const addPayment = createServerFn({ method: "POST" })
       date: z.iso.date(),
       amount: z.number().finite().positive("টাকার অঙ্ক দিন").max(100000000),
       note: z.string().trim().max(200),
+      /** The older দাগ day this জমা settles; left out = oldest due first. */
+      forDate: z.iso.date().optional(),
     }),
   )
   .handler(async ({ context, data }) => {
+    if (data.forDate && data.forDate >= data.date)
+      throw new Error("শুধু আগের দিনের দাগে আলাদা জমা দেওয়া যায়");
     const { error } = await context.supabase.from("buyer_payments").insert({
       buyer_id: data.buyerId,
       date: data.date,
       amount: data.amount,
       note: data.note,
+      for_date: data.forDate ?? null,
       created_by: context.userId,
     });
     if (error) throw new Error("জমা যোগ করা যায়নি অথবা অনুমতি নেই");
@@ -171,7 +224,7 @@ const oldDueInput = z.object({
   note: z.string().trim().max(200).default(""),
 });
 
-/** Adds (or, with id, edits) a hand-typed পুরাতন দাগ. It must be before the দাগ day it is added on. */
+/** Adds (or, with id, edits) a hand-typed পুরাতন দাগ. Kept apart from chalans. */
 export const saveOldDue = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(oldDueInput)
@@ -188,6 +241,34 @@ export const saveOldDue = createServerFn({ method: "POST" })
           .from("buyer_old_dues")
           .insert({ ...row, created_by: context.userId });
     if (error) throw new Error("পুরাতন দাগ সংরক্ষণ করা যায়নি অথবা অনুমতি নেই");
+    return { ok: true };
+  });
+
+/**
+ * Edits a day's দাগ for one buyer without touching any chalan: `amount` is the whole difference from
+ * what the chalans and hand-typed দাগ add up to (0 = back to that).
+ */
+export const saveDagEdit = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    z.object({
+      buyerId: z.uuid(),
+      date: z.iso.date(),
+      amount: z.number().finite().min(-100000000).max(100000000),
+    }),
+  )
+  .handler(async ({ context, data }) => {
+    const { error } = await context.supabase.from("buyer_dag_edits").upsert(
+      {
+        buyer_id: data.buyerId,
+        date: data.date,
+        amount: data.amount,
+        updated_by: context.userId,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "buyer_id,date" },
+    );
+    if (error) throw new Error("দাগ এডিট করা যায়নি অথবা অনুমতি নেই");
     return { ok: true };
   });
 

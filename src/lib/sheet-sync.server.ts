@@ -196,7 +196,7 @@ async function loadReportData(db: Admin, rpc: Rpc): Promise<ReportData> {
     ),
     all((a, b) => db.from("advance_cash_additions").select("date,amount").order("id").range(a, b)),
     all((a, b) =>
-      db.from("buyer_payments").select("date,amount,chalan_id,note").order("id").range(a, b),
+      db.from("buyer_payments").select("buyer_id,date,for_date,amount,chalan_id,note").order("id").range(a, b),
     ),
     all((a, b) => db.from("salary_entries").select("date,amount").order("id").range(a, b)),
     all((a, b) =>
@@ -210,10 +210,16 @@ async function loadReportData(db: Admin, rpc: Rpc): Promise<ReportData> {
         .order("id")
         .range(a, b),
     ),
-    rpc("dag_entries_all", { _until: "9999-12-31" }),
+    all((a, b) =>
+      db
+        .rpc("dag_entries_all" as "dag_entries", { _until: "9999-12-31" })
+        .order("buyer_id")
+        .order("entry_date")
+        .range(a, b),
+    ),
     rpc("advance_ledger", { _from: "2000-01-01", _to: "9999-12-31" }),
   ]);
-  if (dag.error || ledger.error) throw new Error("rpc failed");
+  if (ledger.error) throw new Error("rpc failed");
   return {
     today,
     chalans,
@@ -227,7 +233,8 @@ async function loadReportData(db: Admin, rpc: Rpc): Promise<ReportData> {
     salary,
     buyers,
     nonrefundable,
-    dagEntries: dag.data as ReportData["dagEntries"],
+    targeted: payments.filter((p) => p.for_date !== null),
+    dagEntries: dag,
     ledger: ledger.data as ReportData["ledger"],
   };
 }

@@ -351,6 +351,13 @@
       "when": 1797400010000,
       "tag": "0049_buyer_old_dues",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797400011000,
+      "tag": "0050_dag_edit_and_targeted_payment",
+      "breakpoints": true
     }
   ]
 }

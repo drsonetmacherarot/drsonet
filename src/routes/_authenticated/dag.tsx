@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useRef, useState, type FormEvent, type Ref } from "react";
+import { useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -11,6 +11,7 @@ import {
   Search,
   Trash2,
   UserX,
+  Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -36,6 +37,7 @@ import {
   deletePayment,
   getDag,
   removeOldDue,
+  saveDagEdit,
   saveNonrefundable,
   saveOldDue,
 } from "@/lib/dag.functions";
@@ -79,7 +81,7 @@ function DagPage() {
   const [hideZero, setHideZero] = useState(false);
   const [open, setOpen] = useState<{
     buyerId: string;
-    view: "row" | "fresh" | "old" | "addOld";
+    view: "row" | "fresh" | "old" | "addOld" | "addNew";
     from?: string;
     to?: string;
   }>();
@@ -88,6 +90,7 @@ function DagPage() {
     active.map((b) => b.id),
     data.entries,
     date,
+    data.targeted,
   );
   const nameOf = new Map(data.buyers.map((b) => [b.id, b.name]));
   const visible = rows.filter(
@@ -135,15 +138,15 @@ function DagPage() {
           </Button>
         )}
       </div>
-      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+      <div className="mt-4 grid grid-cols-3 gap-2 sm:gap-3">
         {[
           ["আজকের মোট নতুন", sum((r) => r.fresh)],
           ["মোট জমা", sum((r) => r.paidToday)],
           ["মোট অবশিষ্ট", sum((r) => r.remaining)],
         ].map(([label, value]) => (
-          <div key={label} className="rounded-lg border border-border bg-card p-4">
-            <div className="text-sm text-muted-foreground">{label}</div>
-            <strong className="mt-1 block text-xl">৳ {money(Number(value))}</strong>
+          <div key={label} className="min-w-0 rounded-lg border border-border bg-card p-2.5 sm:p-4">
+            <div className="text-xs text-muted-foreground sm:text-sm">{label}</div>
+            <strong className="mt-1 block text-sm sm:text-xl">৳ {money(Number(value))}</strong>
           </div>
         ))}
       </div>
@@ -168,7 +171,7 @@ function DagPage() {
         </label>
       </div>
       <div className="mt-4 max-h-[70vh] overflow-auto rounded-lg border border-border">
-        <table className="w-full min-w-[1250px] border-collapse text-sm" data-stack>
+        <table className="dag-table w-full min-w-[1250px] border-collapse text-sm" data-stack>
           <thead className="sticky top-0 z-20 bg-muted">
             <tr>
               <th className="sticky left-0 z-30 bg-muted p-3 text-left">নাম</th>
@@ -213,11 +216,20 @@ function DagPage() {
                   >
                     {nameOf.get(row.buyerId)}
                   </Link>
-                  {row.paidToday > 0 && (
-                    <span className="ml-2 rounded-full bg-primary/15 px-2 py-0.5 text-xs text-primary">
-                      জমা
-                    </span>
-                  )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className={`ml-2 h-8 px-2 align-middle ${row.paidToday > 0 ? "border-primary bg-primary/10 text-primary" : ""}`}
+                    aria-label={`${nameOf.get(row.buyerId)}-এর জমা ও দাগের হিসাব`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setOpen({ buyerId: row.buyerId, view: "row" });
+                    }}
+                  >
+                    <Wallet />
+                    জমা
+                  </Button>
                   {access?.isAdmin && (
                     <DeleteBuyerButton
                       buyerId={row.buyerId}
@@ -284,7 +296,7 @@ function DagPage() {
                   </td>
                 ))}
                 <td className="p-3 text-right font-semibold">{money(row.total)}</td>
-                <td className="p-2 text-right">
+                <td className="dag-pay p-2 text-right">
                   {row.paidToday > 0 && (
                     <div className="mb-1 px-1 font-semibold">{money(row.paidToday)}</div>
                   )}
@@ -336,17 +348,21 @@ function DagPage() {
         </table>
       </div>
       <Sheet open={!!open} onOpenChange={(v) => !v && setOpen(undefined)}>
-        <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto">
+        <SheetContent
+          side="bottom"
+          className="mx-auto max-h-[88dvh] w-full max-w-4xl overflow-y-auto p-3 pt-6 sm:rounded-t-xl sm:p-6"
+        >
           {open && selected && (
             <>
               <SheetHeader>
                 <SheetTitle>{nameOf.get(open.buyerId)}</SheetTitle>
               </SheetHeader>
-              {open.view === "addOld" ? (
+              {open.view === "addOld" || open.view === "addNew" ? (
                 <OldDueForm
                   buyerId={open.buyerId}
                   dagDate={date}
-                  onDone={() => setOpen(undefined)}
+                  startDate={open.view === "addNew" ? date : shift(date, -1)}
+                  onDone={() => setOpen({ buyerId: open.buyerId, view: "row" })}
                 />
               ) : open.view === "fresh" ? (
                 <FreshLines
@@ -357,6 +373,12 @@ function DagPage() {
                   dagDate={date}
                   canEdit={canEditDues}
                   isAdmin={!!access?.isAdmin}
+                  edits={data.edits.filter(
+                    (e) =>
+                      e.buyer_id === open.buyerId &&
+                      e.date >= (open.from ?? date) &&
+                      e.date <= (open.to ?? date),
+                  )}
                 />
               ) : open.view === "old" ? (
                 <OldAccounts
@@ -369,10 +391,12 @@ function DagPage() {
                   buyer={data.buyers.find((b) => b.id === open.buyerId)!}
                   date={date}
                   canPay={canPay}
+                  canEdit={canEditDues}
+                  edits={data.edits.filter((e) => e.buyer_id === open.buyerId)}
                   isAdmin={!!access?.isAdmin}
                   payments={data.payments.filter((p) => p.buyer_id === open.buyerId)}
                   onDeleted={() => setOpen(undefined)}
-                  onAddOld={() => setOpen({ buyerId: open.buyerId, view: "addOld" })}
+                  onAdd={(view) => setOpen({ buyerId: open.buyerId, view })}
                 />
               )}
             </>
@@ -474,6 +498,7 @@ function QuickPayment({
     await cache.cancelQueries({ queryKey: key, exact: true });
     const previous = cache.getQueryData<DagQueryData>(key);
     const payment = {
+      for_date: null,
       id: `pending-${Date.now()}`,
       buyer_id: buyerId,
       date,
@@ -514,7 +539,7 @@ function QuickPayment({
     <form
       onSubmit={submit}
       onClick={(event) => event.stopPropagation()}
-      className="flex items-center justify-end gap-1"
+      className="flex flex-wrap items-center justify-end gap-1"
     >
       <div className="w-28 shrink-0">
         <input
@@ -655,6 +680,7 @@ function FreshLines({
   dagDate,
   canEdit,
   isAdmin,
+  edits,
 }: {
   buyerId: string;
   buyerName: string;
@@ -663,6 +689,7 @@ function FreshLines({
   dagDate: string;
   canEdit: boolean;
   isAdmin: boolean;
+  edits: DagEdit[];
 }) {
   const { data, isPending } = useQuery(dagLinesOptions(buyerId, from, to));
   const { data: hand = [] } = useQuery(oldDuesOptions(buyerId, from, to));
@@ -674,20 +701,10 @@ function FreshLines({
     if (!statement.current) return;
     setBusy(true);
     try {
-      const { renderStatementPdf } = await import("@/lib/chalan-pdf");
-      const pdf = await renderStatementPdf(statement.current);
-      // Bengali letters get lost in some browsers' download names, so the name is plain ASCII.
-      const fileName = `dag-${from === to ? from : `${from}_${to}`}-${buyerId.slice(0, 6)}.pdf`;
-      const app = androidBridge();
-      if (app) app.savePdf(dataUriBase64(pdf.output("datauristring")), fileName);
-      else {
-        const url = URL.createObjectURL(pdf.output("blob"));
-        const link = Object.assign(document.createElement("a"), { href: url, download: fileName });
-        document.body.append(link);
-        link.click();
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      }
+      await downloadStatement(
+        statement.current,
+        `dag-${from === to ? from : `${from}_${to}`}-${buyerId.slice(0, 6)}.pdf`,
+      );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "PDF তৈরি করা যায়নি");
     } finally {
@@ -712,8 +729,21 @@ function FreshLines({
           to={to}
           lines={lines}
           hand={hand}
+          edits={edits}
         />
       </div>
+      {edits.length > 0 && (
+        <ul className="mb-4 space-y-1">
+          {edits.map((e) => (
+            <li key={e.date} className="flex justify-between gap-3 rounded-lg bg-muted p-3">
+              <span>দাগ এডিট — {short(e.date)}</span>
+              <strong>
+                {e.amount > 0 ? "+" : "−"} ৳ {money(Math.abs(e.amount))}
+              </strong>
+            </li>
+          ))}
+        </ul>
+      )}
       {hand.length > 0 && (
         <HandOldDues
           buyerId={buyerId}
@@ -797,19 +827,23 @@ function RowDetail({
   buyer,
   date,
   canPay,
+  canEdit,
+  edits,
   isAdmin,
   payments,
   onDeleted,
-  onAddOld,
+  onAdd,
 }: {
   row: DagRow;
   buyer: { id: string; name: string; address: string; phone: string };
   date: string;
   canPay: boolean;
+  canEdit: boolean;
+  edits: DagEdit[];
   isAdmin: boolean;
-  payments: Array<{ id: string; amount: number; note: string }>;
+  payments: Array<{ id: string; amount: number; note: string; for_date: string | null }>;
   onDeleted: () => void;
-  onAddOld: () => void;
+  onAdd: (view: "addOld" | "addNew") => void;
 }) {
   const add = useServerFn(addPayment);
   const remove = useServerFn(deletePayment);
@@ -853,11 +887,22 @@ function RowDetail({
       toast.error(err instanceof Error ? err.message : "মুছা যায়নি");
     }
   }
-  const lines: Array<[string, number]> = [
-    ["নতুন", row.fresh],
-    ...Object.entries(row.old)
-      .sort()
-      .map(([d, v]): [string, number] => [`পুরাতন ${short(d)}`, v]),
+  const statement = useRef<HTMLDivElement>(null);
+  const [printing, setPrinting] = useState(false);
+  async function downloadPdf() {
+    if (!statement.current) return;
+    setPrinting(true);
+    try {
+      await downloadStatement(statement.current, `dag-total-${date}-${buyer.id.slice(0, 6)}.pdf`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "PDF তৈরি করা যায়নি");
+    } finally {
+      setPrinting(false);
+    }
+  }
+  const editOf = (d: string) => edits.find((e) => e.date === d)?.amount ?? 0;
+  const oldDates = Object.keys(row.old).sort();
+  const totals: Array<[string, number]> = [
     ...(row.credit ? [["আগের অগ্রিম জমা", -row.credit] as [string, number]] : []),
     ["মোট", row.total],
     ["জমা", row.paidToday],
@@ -872,18 +917,60 @@ function RowDetail({
         <span className="flex flex-wrap gap-2">
           <BuyerDetailsEditor buyer={buyer} />
           {canPay && (
-            <Button variant="outline" onClick={onAddOld}>
-              <Plus />
-              পুরাতন দাগ যোগ
-            </Button>
+            <>
+              <Button variant="outline" onClick={() => onAdd("addNew")}>
+                <Plus />
+                নতুন দাগ যোগ
+              </Button>
+              <Button variant="outline" onClick={() => onAdd("addOld")}>
+                <Plus />
+                পুরাতন দাগ যোগ
+              </Button>
+            </>
           )}
+          <Button variant="outline" disabled={printing} onClick={() => void downloadPdf()}>
+            <Download />
+            {printing ? "PDF তৈরি হচ্ছে…" : "PDF ডাউনলোড"}
+          </Button>
           {isAdmin && (
             <DeleteBuyerButton buyerId={buyer.id} buyerName={buyer.name} onDeleted={onDeleted} />
           )}
         </span>
       </div>
+      <div className="invoice-export-stage" aria-hidden="true">
+        <TotalStatement ref={statement} row={row} buyer={buyer} date={date} payments={payments} />
+      </div>
+      <ul className="divide-y divide-border rounded-lg border border-border">
+        <DagLine
+          key={`${date}-${row.fresh}`}
+          buyerId={row.buyerId}
+          label="নতুন"
+          day={date}
+          dagDate={date}
+          shown={row.fresh}
+          edit={editOf(date)}
+          canEdit={canEdit}
+          canPay={false}
+          onSaved={refresh}
+        />
+        {oldDates.map((d) => (
+          <DagLine
+            key={`${d}-${row.old[d]}`}
+            buyerId={row.buyerId}
+            label={`পুরাতন ${short(d)}`}
+            day={d}
+            dagDate={date}
+            shown={row.old[d]!}
+            edit={editOf(d)}
+            paid={row.paidOld[d] ?? 0}
+            canEdit={canEdit}
+            canPay={canPay}
+            onSaved={refresh}
+          />
+        ))}
+      </ul>
       <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2">
-        {lines.map(([label, v]) => (
+        {totals.map(([label, v]) => (
           <div key={label} className="contents">
             <dt className="text-muted-foreground">{label}</dt>
             <dd className="text-right font-semibold">৳ {money(v)}</dd>
@@ -899,6 +986,9 @@ function RowDetail({
             >
               <span>
                 ৳ {money(p.amount)}{" "}
+                {p.for_date && (
+                  <span className="text-muted-foreground">({short(p.for_date)} দাগের) </span>
+                )}
                 {p.note && <span className="text-muted-foreground">— {p.note}</span>}
               </span>
               <span className="flex shrink-0 items-center">
@@ -945,6 +1035,246 @@ function RowDetail({
   );
 }
 
+type DagEdit = { date: string; amount: number };
+
+async function downloadStatement(element: HTMLElement, fileName: string) {
+  // Bengali letters get lost in some browsers' download names, so file names are plain ASCII.
+  const { renderStatementPdf } = await import("@/lib/chalan-pdf");
+  const pdf = await renderStatementPdf(element);
+  const app = androidBridge();
+  if (app) return app.savePdf(dataUriBase64(pdf.output("datauristring")), fileName);
+  const url = URL.createObjectURL(pdf.output("blob"));
+  const link = Object.assign(document.createElement("a"), { href: url, download: fileName });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/**
+ * One day's দাগ in the buyer panel. এডিট changes only the দাগ (saved as a difference, the chalan
+ * stays); the জমা box settles this very day instead of the oldest due.
+ */
+function DagLine({
+  buyerId,
+  label,
+  day,
+  dagDate,
+  shown,
+  edit,
+  paid = 0,
+  canEdit,
+  canPay,
+  onSaved,
+}: {
+  buyerId: string;
+  label: string;
+  day: string;
+  dagDate: string;
+  shown: number;
+  edit: number;
+  paid?: number;
+  canEdit: boolean;
+  canPay: boolean;
+  onSaved: () => Promise<void>;
+}) {
+  const saveEdit = useServerFn(saveDagEdit);
+  const add = useServerFn(addPayment);
+  const [editing, setEditing] = useState(false);
+  const [next, setNext] = useState("");
+  const [pay, setPay] = useState("");
+  const [busy, setBusy] = useState(false);
+  const left = Math.round((shown - paid) * 100) / 100;
+
+  async function run(work: () => Promise<unknown>, done: string) {
+    setBusy(true);
+    try {
+      await work();
+      await onSaved();
+      toast.success(done);
+      return true;
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "সংরক্ষণ করা যায়নি");
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function submitEdit(event: FormEvent) {
+    event.preventDefault();
+    const value = amount(next);
+    if (next.trim() === "" || !(value >= 0)) return void toast.error("সঠিক টাকার অঙ্ক দিন");
+    if (value < paid)
+      return void toast.error(`এই দাগে আজ ৳${money(paid)} জমা আছে, তার কম করা যাবে না`);
+    const difference = Math.round((edit + value - shown) * 100) / 100;
+    if (
+      await run(
+        () => saveEdit({ data: { buyerId, date: day, amount: difference } }),
+        "দাগ এডিট হয়েছে",
+      )
+    )
+      setEditing(false);
+  }
+  async function submitPay(event: FormEvent) {
+    event.preventDefault();
+    const value = amount(pay);
+    if (!(value > 0)) return void toast.error("টাকার অঙ্ক দিন");
+    if (value > left)
+      return void toast.error(`এই দাগে বাকি ৳${money(left)}, তার বেশি জমা দেওয়া যাবে না`);
+    if (
+      await run(
+        () => add({ data: { buyerId, date: dagDate, amount: value, note: "", forDate: day } }),
+        "জমা যোগ হয়েছে",
+      )
+    )
+      setPay("");
+  }
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3">
+      <span className="min-w-0 flex-1 text-muted-foreground">
+        {label}
+        {edit !== 0 && (
+          <span className="block text-xs">এডিট করা, আগে ছিল ৳ {money(shown - edit)}</span>
+        )}
+      </span>
+      {editing ? (
+        <form onSubmit={submitEdit} className="flex flex-wrap items-center gap-2">
+          <input
+            className="simple-input h-10 w-28 text-right"
+            style={{ width: 112 }}
+            inputMode="decimal"
+            aria-label={`${label} দাগের নতুন টাকা`}
+            value={next}
+            onChange={(e) => setNext(e.target.value)}
+            disabled={busy}
+            autoFocus
+          />
+          <Button type="submit" size="sm" disabled={busy}>
+            সংরক্ষণ
+          </Button>
+          <Button type="button" size="sm" variant="outline" onClick={() => setEditing(false)}>
+            বাতিল
+          </Button>
+        </form>
+      ) : (
+        <span className="flex items-center gap-1">
+          <span className="text-right font-semibold">
+            ৳ {money(shown)}
+            {paid > 0 && (
+              <span className="block text-xs font-normal text-primary">
+                জমা {money(paid)}, বাকি {money(left)}
+              </span>
+            )}
+          </span>
+          {canEdit && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={`${label} দাগ এডিট`}
+              onClick={() => {
+                setNext(String(shown));
+                setEditing(true);
+              }}
+            >
+              <Pencil />
+            </Button>
+          )}
+        </span>
+      )}
+      {canPay && !editing && left > 0 && (
+        <form onSubmit={submitPay} className="flex w-full items-center gap-2 sm:w-auto">
+          <input
+            className="simple-input h-10 min-w-0 flex-1 text-right sm:max-w-32"
+            inputMode="decimal"
+            aria-label={`${label} দাগের জমা`}
+            placeholder="জমার টাকা"
+            value={pay}
+            onChange={(e) => setPay(e.target.value)}
+            disabled={busy}
+          />
+          <Button type="submit" size="sm" className="h-10" disabled={busy}>
+            {busy ? "হচ্ছে…" : "জমা"}
+          </Button>
+        </form>
+      )}
+    </li>
+  );
+}
+
+/** The PDF page of a buyer's whole দাগ on one day: নতুন, every পুরাতন, জমা and অবশিষ্ট. */
+function TotalStatement({
+  ref,
+  row,
+  buyer,
+  date,
+  payments,
+}: {
+  ref: Ref<HTMLDivElement>;
+  row: DagRow;
+  buyer: { name: string; address: string; phone: string };
+  date: string;
+  payments: Array<{ id: string; amount: number; note: string; for_date: string | null }>;
+}) {
+  const cell = { border: "1px solid #bac9cc", padding: "8px 10px", textAlign: "left" } as const;
+  const right = { ...cell, textAlign: "right" } as const;
+  const line = (key: string, label: ReactNode, value: number, strong = false) => (
+    <tr key={key} style={strong ? { background: "#eef4f4", fontWeight: 700 } : undefined}>
+      <td style={cell}>{label}</td>
+      <td style={right}>
+        {value < 0 ? "− " : ""}৳ {money(Math.abs(value))}
+      </td>
+    </tr>
+  );
+  return (
+    <div
+      ref={ref}
+      style={{ width: 794, padding: 32, background: "#ffffff", color: "#172e38", fontSize: 16 }}
+    >
+      <div style={{ textAlign: "center", fontSize: 24, fontWeight: 700 }}>ডাঃ সনেট মাছের আড়ৎ</div>
+      <div style={{ textAlign: "center", marginTop: 4, fontSize: 18 }}>দাগ — মোট হিসাব</div>
+      <div style={{ display: "flex", justifyContent: "space-between", margin: "20px 0 12px" }}>
+        <span>
+          পাইকার: <strong>{buyer.name}</strong>
+          {(buyer.address || buyer.phone) && (
+            <span style={{ display: "block", marginTop: 4 }}>
+              {[buyer.address, buyer.phone].filter(Boolean).join(", ")}
+            </span>
+          )}
+        </span>
+        <span>
+          তারিখ: <strong>{longDate(date)}</strong>
+        </span>
+      </div>
+      <table style={{ width: "100%", borderCollapse: "collapse" }}>
+        <thead>
+          <tr style={{ background: "#eef4f4" }}>
+            <th style={cell}>বিবরণ</th>
+            <th style={right}>টাকা</th>
+          </tr>
+        </thead>
+        <tbody>
+          {Object.keys(row.old)
+            .sort()
+            .map((d) => line(d, `পুরাতন দাগ ${longDate(d)}`, row.old[d]!))}
+          {line("fresh", `নতুন দাগ ${longDate(date)}`, row.fresh)}
+          {row.credit > 0 && line("credit", "আগের অগ্রিম জমা", -row.credit)}
+          {line("total", "মোট", row.total, true)}
+          {payments.map((p) =>
+            line(
+              p.id,
+              ["জমা", p.for_date && `(${short(p.for_date)} দাগের)`, p.note && `— ${p.note}`]
+                .filter(Boolean)
+                .join(" "),
+              -p.amount,
+            ),
+          )}
+          {line("left", "অবশিষ্ট", row.remaining, true)}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 const refreshDag = (cache: ReturnType<typeof useQueryClient>) =>
   Promise.all([
     cache.invalidateQueries({ queryKey: ["dag"] }),
@@ -960,18 +1290,20 @@ const refreshDag = (cache: ReturnType<typeof useQueryClient>) =>
 function OldDueForm({
   buyerId,
   dagDate,
+  startDate,
   due,
   onDone,
 }: {
   buyerId: string;
   dagDate: string;
+  startDate?: string;
   due?: { id: string; date: string; amount: number; note: string };
   onDone: () => void;
 }) {
   const save = useServerFn(saveOldDue);
   const cache = useQueryClient();
-  const latest = shift(dagDate, -1);
-  const [day, setDay] = useState(due?.date ?? latest);
+  const latest = dagDate;
+  const [day, setDay] = useState(due?.date ?? startDate ?? latest);
   const [value, setValue] = useState(due ? String(due.amount) : "");
   const [note, setNote] = useState(due?.note ?? "");
   const [busy, setBusy] = useState(false);
@@ -980,12 +1312,12 @@ function OldDueForm({
     const sum = amount(value);
     if (!(sum > 0)) return void toast.error("টাকার অঙ্ক দিন");
     if (!day || day > latest)
-      return void toast.error(`তারিখ ${short(dagDate)}-এর আগের হতে হবে, তবেই পুরাতনে দেখাবে`);
+      return void toast.error(`তারিখ ${short(dagDate)}-এর পরের হতে পারবে না`);
     setBusy(true);
     try {
       await save({ data: { id: due?.id, buyerId, date: day, amount: sum, note } });
       await refreshDag(cache);
-      toast.success(due ? "পুরাতন দাগ সম্পাদনা হয়েছে" : "পুরাতন দাগ যোগ হয়েছে");
+      toast.success(due ? "দাগ সম্পাদনা হয়েছে" : "দাগ যোগ হয়েছে");
       onDone();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "সংরক্ষণ করা যায়নি");
@@ -998,12 +1330,16 @@ function OldDueForm({
       onSubmit={submit}
       className="grid gap-3 p-4 sm:grid-cols-[auto_1fr_1fr_auto] sm:items-end"
     >
-      {!due && <p className="text-sm text-muted-foreground sm:col-span-4">পুরাতন দাগ হাতে যোগ</p>}
+      {!due && (
+        <p className="text-sm text-muted-foreground sm:col-span-4">
+          {day === dagDate ? "নতুন দাগ যোগ" : "পুরাতন দাগ যোগ"}
+        </p>
+      )}
       <label className="field-label">
         তারিখ
         <input
           type="date"
-          aria-label="পুরাতন দাগের তারিখ"
+          aria-label="দাগের তারিখ"
           className="simple-input mt-2"
           max={latest}
           value={day}
@@ -1014,7 +1350,7 @@ function OldDueForm({
       <label className="field-label">
         টাকা
         <input
-          aria-label="পুরাতন দাগের টাকা"
+          aria-label="দাগের টাকা"
           inputMode="decimal"
           className="simple-input mt-2"
           value={value}
@@ -1026,7 +1362,7 @@ function OldDueForm({
       <label className="field-label">
         নোট (ইচ্ছা হলে)
         <input
-          aria-label="পুরাতন দাগের নোট"
+          aria-label="দাগের নোট"
           className="simple-input mt-2"
           value={note}
           maxLength={200}
@@ -1079,7 +1415,7 @@ function HandOldDues({
   }
   return (
     <section className="mb-5">
-      <h3 className="mb-2 font-semibold">হাতে লেখা পুরাতন দাগ</h3>
+      <h3 className="mb-2 font-semibold">হাতে লেখা দাগ</h3>
       <ul className="divide-y divide-border rounded-lg border border-border">
         {dues.map((due) =>
           editing === due.id ? (
@@ -1130,7 +1466,7 @@ function HandOldDues({
 }
 
 const longDate = (d: string) =>
-  `${bn(Number(d.slice(8)))}/${bn(Number(d.slice(5, 7)))}/${bn(Number(d.slice(0, 4)))}`;
+  `${bn(Number(d.slice(8)))}/${bn(Number(d.slice(5, 7)))}/${d.slice(0, 4).replace(/\d/g, (n) => "০১২৩৪৫৬৭৮৯"[Number(n)]!)}`;
 
 /** The PDF page of a দাগ চালান-lines view: always a full table, whatever the screen size. */
 function DagStatement({
@@ -1140,6 +1476,7 @@ function DagStatement({
   to,
   lines,
   hand,
+  edits,
 }: {
   ref: Ref<HTMLDivElement>;
   buyerName: string;
@@ -1156,10 +1493,14 @@ function DagStatement({
     exact: number;
   }>;
   hand: Array<{ id: string; date: string; amount: number; note: string }>;
+  edits: DagEdit[];
 }) {
   const cell = { border: "1px solid #bac9cc", padding: "8px 10px", textAlign: "left" } as const;
   const right = { ...cell, textAlign: "right" } as const;
-  const total = lines.reduce((s, l) => s + l.exact, 0) + hand.reduce((s, h) => s + h.amount, 0);
+  const total =
+    lines.reduce((s, l) => s + l.exact, 0) +
+    hand.reduce((s, h) => s + h.amount, 0) +
+    edits.reduce((s, e) => s + e.amount, 0);
   const kg = lines.reduce((s, l) => s + l.weight, 0);
   const multiDay = from !== to || hand.some((h) => h.date !== from);
   return (
@@ -1201,7 +1542,7 @@ function DagStatement({
                 <tr key={h.id}>
                   {multiDay && <td style={cell}>{longDate(h.date)}</td>}
                   <td style={cell} colSpan={5}>
-                    পুরাতন দাগ (হাতে লেখা){h.note ? ` — ${h.note}` : ""}
+                    দাগ (হাতে লেখা){h.note ? ` — ${h.note}` : ""}
                   </td>
                   <td style={right}>৳ {money(h.amount)}</td>
                 </tr>
@@ -1217,6 +1558,17 @@ function DagStatement({
                 </tr>
               ) : null,
             )}
+          {edits.map((e) => (
+            <tr key={`edit-${e.date}`}>
+              {multiDay && <td style={cell}>{longDate(e.date)}</td>}
+              <td style={cell} colSpan={5}>
+                দাগ এডিট
+              </td>
+              <td style={right}>
+                {e.amount < 0 ? "−" : "+"} ৳ {money(Math.abs(e.amount))}
+              </td>
+            </tr>
+          ))}
         </tbody>
         <tfoot>
           <tr style={{ background: "#eef4f4", fontWeight: 700 }}>
