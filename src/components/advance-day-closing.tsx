@@ -123,7 +123,7 @@ export function AdvanceDayClosing({
   chalanCash?: number;
   /** বিক্রেতাদের হিসাবের মোট বিবিধ: আজকের বিবিধ is this total, not typed. */
   miscTotal?: number;
-  /** That day's দাগ জমা: পুর্বের জের আদায় is this total, not typed. */
+  /** That day's দাগ জমা: added to the typed পুর্বের জের আদায়. */
   dagCollect?: { amount: number; buyers: number };
   /** দাগ জমা ticked "নগদ বিক্রি": added to আজকের নগদ বিক্রি. */
   dagCash?: { amount: number; buyers: number };
@@ -146,7 +146,8 @@ export function AdvanceDayClosing({
     ADVANCE_DAY_FIELDS.map(([field]) => [field, parseAdvanceAmount(rawValue(field)) ?? 0]),
   ) as AdvanceDayValues;
   values.misc = miscTotal;
-  values.old_collect = dagCollect.amount;
+  // Typed পুর্বের জের plus that day's দাগ জমা.
+  values.old_collect = cashWithCollections(values.old_collect, dagCollect.amount);
   values.advance_collect = advanceCollect.amount;
   const autoCash = chalanCash + dagCash.amount;
   const totals = calculateAdvanceDay(values, autoCash);
@@ -259,7 +260,12 @@ export function AdvanceDayClosing({
                   .join(" ও ") + " আপনা-আপনি যোগ হয়"
               : undefined,
           )}
-          <AutoRow label="পুর্বের জের আদায়" value={dagCollect.amount} />
+          {manualRow(
+            "old_collect",
+            dagCollect.amount > 0
+              ? `দাগে ${bn(dagCollect.buyers)} জন পাইকারের জমা ৳${bn(dagCollect.amount)} আপনা-আপনি যোগ হয়`
+              : undefined,
+          )}
           <CalculatedRow label="মোট" value={totals.collections} />
           <AutoRow
             label="অগ্রিম আদায়"

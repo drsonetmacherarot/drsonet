@@ -200,12 +200,15 @@ export function managerReport(d: ReportData): Report {
     }
     // আজকের বিবিধ is the বিক্রেতাদের হিসাব মোট বিবিধ (not typed).
     values.misc = sheet.miscTotal;
-    // পুর্বের জের আদায় is the day's দাগ জমা (not typed).
+    // পুর্বের জের আদায় is the typed amount plus the day's দাগ জমা.
     values.advance_collect = r2(sheet.values["advance_collect"] ?? 0);
     const dagDay = dagCollect.get(date) ?? [];
-    values.old_collect = sumOf(
-      dagDay.filter((e) => !isCashSale(e.note)),
-      (e) => n(e.amount),
+    values.old_collect = cashWithCollections(
+      values.old_collect,
+      sumOf(
+        dagDay.filter((e) => !isCashSale(e.note)),
+        (e) => n(e.amount),
+      ),
     );
     const totals = calculateAdvanceDay(
       values,

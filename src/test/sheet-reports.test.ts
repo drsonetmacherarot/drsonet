@@ -37,7 +37,7 @@ const data: ReportData = {
     },
     { date: "2026-12-02", supplier: "দৈনিক", field: "breakfast", amount: 40, party: null },
   ],
-  // A typed পুর্বের জের আদায় is ignored: it is the day's দাগ জমা.
+  // A typed পুর্বের জের আদায় is added to the day's দাগ জমা.
   dayEntries: [
     { date: "2026-12-02", field: "opening_cash", amount: 1000 },
     { date: "2026-12-02", field: "old_collect", amount: 999 },
@@ -100,11 +100,11 @@ describe("sheet page tabs", () => {
     expect(t.col(day, "আজকের নগদ বিক্রি")).toBe(120);
     // আজকের বিবিধ = মোট বিবিধ (নাস্তা 40), taken off the cash.
     expect(t.col(day, "আজকের বিবিধ")).toBe(40);
-    // পুর্বের জের আদায় = the day's দাগ জমা (200 + 100).
-    expect(t.col(day, "পুর্বের জের আদায়")).toBe(300);
+    // পুর্বের জের আদায় = typed 999 + the day's দাগ জমা (200 + 100).
+    expect(t.col(day, "পুর্বের জের আদায়")).toBe(1299);
     // অগ্রিম আদায় = the বিক্রেতাদের হিসাব অগ্রিম আদায় lines (none here), not the typed 888.
     expect(t.col(day, "অগ্রিম আদায় (দিনের হিসাব)")).toBe(0);
-    expect(t.col(day, "হাতে ক্যাশ")).toBe(1580);
+    expect(t.col(day, "হাতে ক্যাশ")).toBe(2579);
   });
 
   it("অগ্রিম খাতা: totals and each name's running balance", () => {
