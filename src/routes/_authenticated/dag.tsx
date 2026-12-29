@@ -178,7 +178,7 @@ function DagPage() {
           শূন্য সারি লুকান
         </label>
       </div>
-      <div className="mt-4 max-h-[70vh] overflow-auto rounded-lg border border-border">
+      <div className="dag-box mt-4 max-h-[70vh] overflow-auto rounded-lg border border-border">
         <table className="dag-table w-full min-w-[1250px] border-collapse text-sm" data-stack>
           <thead className="sticky top-0 z-20 bg-muted">
             <tr>
@@ -306,7 +306,7 @@ function DagPage() {
                 <td className="p-3 text-right font-semibold">{money(row.total)}</td>
                 <td className="dag-pay p-2 text-right">
                   {row.paidToday > 0 && (
-                    <div className="mb-1 px-1 font-semibold">{money(row.paidToday)}</div>
+                    <div className="dag-paid mb-1 px-1 font-semibold">{money(row.paidToday)}</div>
                   )}
                   {canPay ? (
                     <QuickPayment
@@ -318,7 +318,7 @@ function DagPage() {
                     !row.paidToday && ""
                   )}
                 </td>
-                <td className="p-3 text-right font-bold">{money(row.remaining)}</td>
+                <td className="dag-left p-3 text-right font-bold">{money(row.remaining)}</td>
                 <td className="p-2 text-right">
                   {canPay ? (
                     <NonrefundableCell
@@ -348,8 +348,8 @@ function DagPage() {
                 </td>
               ))}
               <td className="p-3 text-right">{money(sum((r) => r.total))}</td>
-              <td className="p-3 text-right">{money(sum((r) => r.paidToday))}</td>
-              <td className="p-3 text-right">{money(sum((r) => r.remaining))}</td>
+              <td className="dag-pay p-3 text-right">{money(sum((r) => r.paidToday))}</td>
+              <td className="dag-left p-3 text-right">{money(sum((r) => r.remaining))}</td>
               <td className="p-3 text-right">{money(sum((r) => nonrefundableOf(r.buyerId)))}</td>
             </tr>
           </tfoot>

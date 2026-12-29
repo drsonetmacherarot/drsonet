@@ -891,24 +891,97 @@ svg {
     display: none;
   }
 }
-/* দাগ cards: the জমা form gets its own full line so it never runs out of the card. */
+/*
+ * দাগ cards: every card has the same columns in the same places on every screen, so figures line up
+ * from card to card. Ten figures (নতুন, পুরাতন ১–৬, মোট, অবশিষ্ট, অফেরতযোগ্য) make 3, 5 or 10
+ * columns by the width of the box; empty ones stay as "—". জমা with its form comes last.
+ */
+.dag-box {
+  container-type: inline-size;
+}
 @media screen {
-  table.dag-table.stacked .dag-pay {
-    grid-column: 1 / -1;
+  table.dag-table.stacked tr {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    padding: 12px;
   }
-  @media (min-width: 641px) {
-    table.dag-table.stacked .dag-pay {
-      grid-column: span 2;
+  table.dag-table.stacked td:first-child {
+    margin-bottom: 4px;
+  }
+  table.dag-table.stacked td:not(:first-child) {
+    display: block;
+    padding: 6px 8px !important;
+    border-radius: 6px;
+    background: color-mix(in oklab, var(--muted) 60%, transparent) !important;
+    font-variant-numeric: tabular-nums;
+  }
+  table.dag-table.stacked tfoot td:not(:first-child) {
+    background: var(--card) !important;
+  }
+  table.dag-table.stacked td:not(:first-child)::before {
+    white-space: nowrap;
+  }
+  table.dag-table.stacked td:not(:first-child) > span,
+  table.dag-table.stacked td:not(:first-child) > .dag-paid {
+    margin: 0;
+    padding: 0;
+  }
+  /* Amounts that open a day are buttons: same line and edge as the plain figures beside them. */
+  table.dag-table.stacked td:not(:first-child) > button {
+    display: block;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    text-align: left;
+    vertical-align: top;
+  }
+  table.dag-table.stacked .simple-input {
+    height: 40px;
+    min-height: 40px;
+    text-align: left;
+  }
+  table.dag-table.stacked td > .ml-auto {
+    width: 100%;
+  }
+  table.dag-table.stacked td.dag-left:not(:first-child) {
+    background: color-mix(in oklab, var(--primary) 12%, transparent) !important;
+  }
+  table.dag-table.stacked td.dag-pay:not(:first-child) {
+    grid-column: span 2;
+    order: 1;
+  }
+  table.dag-table.stacked td.dag-pay:not(:first-child) form {
+    justify-content: flex-start;
+    gap: 6px;
+    margin-top: 4px;
+  }
+  table.dag-table.stacked td.dag-pay:not(:first-child) form button {
+    height: 40px;
+  }
+  @container (min-width: 600px) {
+    table.dag-table.stacked tr {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+    table.dag-table.stacked td.dag-pay:not(:first-child) {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 14px;
+      grid-column: 1 / -1;
+    }
+    table.dag-table.stacked td.dag-pay:not(:first-child)::before {
+      margin: 0;
+    }
+    table.dag-table.stacked td.dag-pay:not(:first-child) form {
+      margin: 0;
     }
   }
-  table.dag-table.stacked .dag-pay form {
-    justify-content: flex-start;
-  }
-  table.dag-table.stacked td:not(:first-child) > button {
-    padding-left: 0;
-    padding-right: 0;
-    text-align: left;
-    justify-content: flex-start;
+  @container (min-width: 1050px) {
+    table.dag-table.stacked tr {
+      grid-template-columns: repeat(10, minmax(0, 1fr));
+    }
   }
 }
 /* আয় ব্যয় and বেতন grids: dates run across, so give each date box a fixed width. */
