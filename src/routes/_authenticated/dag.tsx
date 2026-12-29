@@ -415,6 +415,7 @@ function DagPage() {
                 />
               ) : (
                 <RowDetail
+                  nonrefundable={nonrefundableOf(open.buyerId)}
                   row={selected}
                   buyer={data.buyers.find((b) => b.id === open.buyerId)!}
                   date={date}
@@ -615,11 +616,14 @@ function NonrefundableCell({
   buyerName,
   date,
   saved,
+  inPanel = false,
 }: {
   buyerId: string;
   buyerName: string;
   date: string;
   saved: number;
+  /** In the buyer panel: a full-size box with a সংরক্ষণ button. */
+  inPanel?: boolean;
 }) {
   const save = useServerFn(saveNonrefundable);
   const cache = useQueryClient();
@@ -663,8 +667,11 @@ function NonrefundableCell({
         cache.invalidateQueries({ queryKey: ["buyers", buyerId] }),
         cache.invalidateQueries({ queryKey: ["expenses"] }),
         cache.invalidateQueries({ queryKey: ["expense-year"] }),
+        // Also part of the ম্যানাজার বিবিধ অফেরতযোগ্য.
+        cache.invalidateQueries({ queryKey: ["advance"] }),
         cache.invalidateQueries({ queryKey: ["dashboard"], refetchType: "none" }),
       ]);
+      if (inPanel) toast.success(next ? "অফেরতযোগ্য সংরক্ষণ হয়েছে" : "অফেরতযোগ্য মুছে গেছে");
     } catch (err) {
       cache.setQueryData(key, previous);
       setValue(shown);
@@ -675,12 +682,18 @@ function NonrefundableCell({
   }
 
   return (
-    <div className="ml-auto w-32" onClick={(event) => event.stopPropagation()}>
+    <div
+      className={inPanel ? "grid gap-2 sm:grid-cols-[1fr_8rem]" : "ml-auto w-32"}
+      onClick={(event) => event.stopPropagation()}
+    >
       <input
-        className="simple-input h-9 min-h-9 min-w-0 px-2 py-1 text-right"
+        id={inPanel ? "panel-nonrefundable" : undefined}
+        className={
+          inPanel ? "simple-input" : "simple-input h-9 min-h-9 min-w-0 px-2 py-1 text-right"
+        }
         inputMode="decimal"
-        aria-label={`${buyerName}-এর অফেরতযোগ্য`}
-        placeholder="টাকা"
+        aria-label={inPanel ? "অফেরতযোগ্য টাকা" : `${buyerName}-এর অফেরতযোগ্য`}
+        placeholder={inPanel ? "অফেরতযোগ্য টাকা" : "টাকা"}
         value={editing || busy ? value : display}
         disabled={busy}
         onClick={(event) => event.stopPropagation()}
@@ -698,6 +711,12 @@ function NonrefundableCell({
           }
         }}
       />
+      {/* Leaving the box saves, so pressing this button does too. */}
+      {inPanel && (
+        <Button type="button" variant="outline" className="h-[46px]" disabled={busy}>
+          {busy ? "হচ্ছে…" : "সংরক্ষণ"}
+        </Button>
+      )}
     </div>
   );
 }
@@ -861,6 +880,7 @@ function RowDetail({
   edits,
   isAdmin,
   payments,
+  nonrefundable,
   onDeleted,
   onAdd,
 }: {
@@ -872,6 +892,7 @@ function RowDetail({
   edits: DagEdit[];
   isAdmin: boolean;
   payments: Array<{ id: string; amount: number; note: string; for_date: string | null }>;
+  nonrefundable: number;
   onDeleted: () => void;
   onAdd: (view: "addOld" | "addNew") => void;
 }) {
@@ -976,11 +997,9 @@ function RowDetail({
           buyerId={row.buyerId}
           label="নতুন"
           day={date}
-          dagDate={date}
           shown={row.fresh}
           edit={editOf(date)}
           canEdit={canEdit}
-          canPay={false}
           onSaved={refresh}
         />
         {oldDates.map((d) => (
@@ -989,16 +1008,58 @@ function RowDetail({
             buyerId={row.buyerId}
             label={`পুরাতন ${short(d)}`}
             day={d}
-            dagDate={date}
             shown={row.old[d]!}
             edit={editOf(d)}
             paid={row.paidOld[d] ?? 0}
             canEdit={canEdit}
-            canPay={canPay}
             onSaved={refresh}
           />
         ))}
       </ul>
+      {canPay && (
+        <div className="space-y-3 rounded-lg border border-border p-3">
+          <form onSubmit={submit}>
+            <label className="mb-1 block font-semibold" htmlFor="panel-pay">
+              জমা
+            </label>
+            <div className="grid gap-2 sm:grid-cols-[1fr_1fr_8rem]">
+              <input
+                id="panel-pay"
+                className="simple-input"
+                inputMode="decimal"
+                aria-label="জমার টাকা"
+                placeholder="জমার টাকা"
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+              />
+              <input
+                className="simple-input"
+                aria-label="নোট"
+                placeholder="নোট (ঐচ্ছিক)"
+                maxLength={200}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+              />
+              <Button type="submit" className="h-[46px]" disabled={busy}>
+                {busy ? "যোগ হচ্ছে…" : "জমা যোগ"}
+              </Button>
+            </div>
+          </form>
+          <div>
+            <label className="mb-1 block font-semibold" htmlFor="panel-nonrefundable">
+              অফেরতযোগ্য
+            </label>
+            <NonrefundableCell
+              key={date}
+              inPanel
+              buyerId={row.buyerId}
+              buyerName={buyer.name}
+              date={date}
+              saved={nonrefundable}
+            />
+          </div>
+        </div>
+      )}
       <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2">
         {totals.map(([label, v]) => (
           <div key={label} className="contents">
@@ -1038,29 +1099,6 @@ function RowDetail({
           ))}
         </ul>
       )}
-      {canPay && (
-        <form onSubmit={submit} className="grid gap-3 sm:grid-cols-[1fr_2fr_auto]">
-          <input
-            className="simple-input"
-            inputMode="decimal"
-            aria-label="জমার টাকা"
-            placeholder="জমার টাকা"
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-          />
-          <input
-            className="simple-input"
-            aria-label="নোট"
-            placeholder="নোট (ঐচ্ছিক)"
-            maxLength={200}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-          />
-          <Button type="submit" disabled={busy}>
-            {busy ? "যোগ হচ্ছে…" : "জমা যোগ"}
-          </Button>
-        </form>
-      )}
     </div>
   );
 }
@@ -1083,36 +1121,30 @@ async function downloadStatement(element: HTMLElement, fileName: string) {
 
 /**
  * One day's দাগ in the buyer panel. এডিট changes only the দাগ (saved as a difference, the chalan
- * stays); the জমা box settles this very day instead of the oldest due.
+ * stays). জমা is taken in the panel's one box and settles the oldest due first.
  */
 function DagLine({
   buyerId,
   label,
   day,
-  dagDate,
   shown,
   edit,
   paid = 0,
   canEdit,
-  canPay,
   onSaved,
 }: {
   buyerId: string;
   label: string;
   day: string;
-  dagDate: string;
   shown: number;
   edit: number;
   paid?: number;
   canEdit: boolean;
-  canPay: boolean;
   onSaved: () => Promise<void>;
 }) {
   const saveEdit = useServerFn(saveDagEdit);
-  const add = useServerFn(addPayment);
   const [editing, setEditing] = useState(false);
   const [next, setNext] = useState("");
-  const [pay, setPay] = useState("");
   const [busy, setBusy] = useState(false);
   const left = Math.round((shown - paid) * 100) / 100;
 
@@ -1144,20 +1176,6 @@ function DagLine({
       )
     )
       setEditing(false);
-  }
-  async function submitPay(event: FormEvent) {
-    event.preventDefault();
-    const value = amount(pay);
-    if (!(value > 0)) return void toast.error("টাকার অঙ্ক দিন");
-    if (value > left)
-      return void toast.error(`এই দাগে বাকি ৳${money(left)}, তার বেশি জমা দেওয়া যাবে না`);
-    if (
-      await run(
-        () => add({ data: { buyerId, date: dagDate, amount: value, note: "", forDate: day } }),
-        "জমা যোগ হয়েছে",
-      )
-    )
-      setPay("");
   }
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3">
@@ -1210,22 +1228,6 @@ function DagLine({
             </Button>
           )}
         </span>
-      )}
-      {canPay && !editing && left > 0 && (
-        <form onSubmit={submitPay} className="flex w-full items-center gap-2 sm:w-auto">
-          <input
-            className="simple-input h-10 min-w-0 flex-1 text-right sm:max-w-32"
-            inputMode="decimal"
-            aria-label={`${label} দাগের জমা`}
-            placeholder="জমার টাকা"
-            value={pay}
-            onChange={(e) => setPay(e.target.value)}
-            disabled={busy}
-          />
-          <Button type="submit" size="sm" className="h-10" disabled={busy}>
-            {busy ? "হচ্ছে…" : "জমা"}
-          </Button>
-        </form>
       )}
     </li>
   );

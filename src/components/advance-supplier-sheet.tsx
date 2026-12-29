@@ -18,6 +18,7 @@ import {
   parseAdvanceAmount,
   supplierSheetTotals,
 } from "@/lib/advance";
+import { cashWithCollections } from "@/lib/chalan-cash";
 import { bn } from "@/lib/chalan-schema";
 import { NameSuggestInput, type NameOption } from "./name-suggest-input";
 import { askConfirm } from "./confirm-dialog";
@@ -31,6 +32,8 @@ type Props = {
   onAddEntry?: (supplier: string, field: string, amount: number, party: string) => Promise<unknown>;
   /** Removes an অগ্রিম প্রদান / আদায় line (its amount becomes 0). */
   onRemoveEntry?: (supplier: string, field: string) => Promise<unknown>;
+  /** That day's দাগ অফেরতযোগ্য: added to the typed one, and so to মোট বিবিধ. */
+  dagNonrefundable?: { amount: number; buyers: number };
   /** The day shown, for the কার্যক্রম line of এডিট / সংরক্ষণ. */
   date?: string;
 };
@@ -291,6 +294,7 @@ export function AdvanceSupplierSheet({
   onSave,
   onAddEntry = () => Promise.resolve(),
   onRemoveEntry = () => Promise.resolve(),
+  dagNonrefundable = { amount: 0, buyers: 0 },
   date = "",
 }: Props) {
   const edit = useSectionEdit("বিক্রেতাদের হিসাব", date);
@@ -356,7 +360,7 @@ export function AdvanceSupplierSheet({
           <div className="mb-1 flex items-baseline justify-between gap-2">
             <h3 className="font-bold">বিবিধ</h3>
             <span className="text-sm font-semibold" aria-label="মোট বিবিধ">
-              মোট বিবিধ ৳{bn(row.miscTotal)}
+              মোট বিবিধ ৳{bn(cashWithCollections(row.miscTotal, dagNonrefundable.amount))}
             </span>
           </div>
           <div className="grid gap-x-8 sm:grid-cols-2 xl:grid-cols-3">
@@ -406,7 +410,15 @@ export function AdvanceSupplierSheet({
                 key={k}
                 className="flex items-center justify-between gap-3 border-b border-border py-2"
               >
-                <span>{l}</span>
+                <span>
+                  {l}
+                  {k === "nonrefundable" && dagNonrefundable.amount > 0 && (
+                    <span className="block text-xs text-muted-foreground">
+                      দাগ থেকে {bn(dagNonrefundable.buyers)} জনের ৳{bn(dagNonrefundable.amount)} যোগ
+                      হয়
+                    </span>
+                  )}
+                </span>
                 <div className="w-32 shrink-0">
                   <AmountInput
                     label={l}

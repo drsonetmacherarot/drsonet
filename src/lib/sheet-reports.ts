@@ -10,6 +10,7 @@ import {
   ADVANCE_PAID_FIELD,
   type AdvanceDayValues,
   buildDaySheetRow,
+  DAY_SHEET_SUPPLIER,
   calculateAdvanceDay,
 } from "./advance";
 import { cashWithCollections, isCashSale } from "./chalan-cash";
@@ -143,7 +144,22 @@ export function expenseReport(d: ReportData): Report {
 
 /** ম্যানাজার: one row per day — বিক্রেতাদের হিসাব, পুরো দিনের হিসাব and the day's বেতন. */
 export function managerReport(d: ReportData): Report {
-  const entries = groupBy(d.advanceEntries, (e) => e.date);
+  // দাগ অফেরতযোগ্য counts in the বিবিধ অফেরতযোগ্য with the typed one.
+  const entries = groupBy(
+    [
+      ...d.advanceEntries,
+      ...d.nonrefundable
+        .filter((e) => n(e.amount) > 0)
+        .map((e) => ({
+          date: e.date,
+          supplier: DAY_SHEET_SUPPLIER,
+          field: "nonrefundable",
+          amount: e.amount,
+          party: null,
+        })),
+    ],
+    (e) => e.date,
+  );
   const day = groupBy(d.dayEntries, (e) => e.date);
   const additions = groupBy(d.cashAdditions, (e) => e.date);
   const cash = groupBy(d.chalanCash, (e) => e.date);

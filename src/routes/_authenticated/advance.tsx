@@ -8,6 +8,7 @@ import { AdvanceDayClosing } from "@/components/advance-day-closing";
 import { SalarySheet } from "@/components/salary-sheet";
 import { AdvanceSupplierSheet } from "@/components/advance-supplier-sheet";
 import { buildDaySheetRow } from "@/lib/advance";
+import { cashWithCollections } from "@/lib/chalan-cash";
 import { chalanHead } from "@/lib/chalan-queries";
 import { dhakaDate } from "@/lib/chalan-schema";
 import {
@@ -91,6 +92,7 @@ function Advance() {
         date={date}
         entries={data.manual}
         names={data.names}
+        dagNonrefundable={data.dagNonrefundable}
         onSave={(supplier, field, amount) =>
           entryMut.mutateAsync({ data: { date, supplier, field, amount } })
         }
@@ -107,7 +109,7 @@ function Advance() {
         onDateChange={changeDate}
         entries={data.day}
         chalanCash={data.chalanCash}
-        miscTotal={sheetRow.miscTotal}
+        miscTotal={cashWithCollections(sheetRow.miscTotal, data.dagNonrefundable.amount)}
         advanceCollect={{
           amount: sheetRow.values["advance_collect"] ?? 0,
           lines: sheetRow.advances.advance_collect.length,

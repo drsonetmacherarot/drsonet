@@ -9,7 +9,7 @@ import {
   isNamedAdvanceField,
 } from "@/lib/advance";
 import type { AdvanceDayField } from "@/lib/advance";
-import { managerCashAdditionSchema, splitDagPayments } from "./chalan-cash";
+import { managerCashAdditionSchema, splitDagPayments, sumCashAdditions } from "./chalan-cash";
 import { assertCanView } from "./module-access";
 
 export const getAdvance = createServerFn({ method: "GET" })
@@ -37,13 +37,21 @@ export const getAdvance = createServerFn({ method: "GET" })
     // পুর্বের জের আদায় = that day's দাগ জমা (payments not made on a chalan). Read with the service
     // role: a manager may see the ম্যানাজার page without the দাগ permission.
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const dagPayments = await supabaseAdmin
-      .from("buyer_payments")
-      .select("buyer_id,amount,note")
-      .eq("date", data.date)
-      .is("chalan_id", null)
-      .limit(10000);
-    if (dagPayments.error) throw new Error("দাগের জমা পাওয়া যায়নি");
+    const [dagPayments, dagNonrefundable] = await Promise.all([
+      supabaseAdmin
+        .from("buyer_payments")
+        .select("buyer_id,amount,note")
+        .eq("date", data.date)
+        .is("chalan_id", null)
+        .limit(10000),
+      supabaseAdmin
+        .from("buyer_nonrefundable")
+        .select("amount")
+        .eq("date", data.date)
+        .gt("amount", 0)
+        .limit(10000),
+    ]);
+    if (dagPayments.error || dagNonrefundable.error) throw new Error("দাগের জমা পাওয়া যায়নি");
     if (ent.error || day.error || cash.error || additions.error || additionsTotal.error)
       throw new Error("অগ্রিম দেখার অনুমতি নেই অথবা তথ্য পাওয়া যায়নি");
     return {
@@ -52,6 +60,11 @@ export const getAdvance = createServerFn({ method: "GET" })
       chalanCash: Number(cash.data),
       // Ticked নগদ বিক্রি → আজকের নগদ বিক্রি; the rest → পুর্বের জের আদায়.
       ...splitDagPayments(dagPayments.data.map((p) => ({ ...p, amount: Number(p.amount) }))),
+      // Typed on the দাগ page; added to the বিবিধ অফেরতযোগ্য.
+      dagNonrefundable: {
+        amount: sumCashAdditions(dagNonrefundable.data.map((n) => ({ amount: Number(n.amount) }))),
+        buyers: dagNonrefundable.data.length,
+      },
       // Supplier names for the অগ্রিম প্রদান / আদায় name boxes, with the advance still outstanding.
       names: names.error
         ? []
