@@ -10,6 +10,7 @@ import {
   Plus,
   Search,
   Trash2,
+  ListChecks,
   UserX,
   Wallet,
 } from "lucide-react";
@@ -26,6 +27,7 @@ import {
   oldSlots,
   applyPaymentToEntries,
   computeDag,
+  paymentsByBuyer,
   money,
   normalizeBuyerName,
   type DagRow,
@@ -78,6 +80,7 @@ function DagPage() {
   const canEditDues =
     !!access?.isAdmin || !!access?.permissions.some((p) => p.module === "dues" && p.can_edit);
   const [query, setQuery] = useState("");
+  const [showPayments, setShowPayments] = useState(false);
   const [hideZero, setHideZero] = useState(false);
   const [open, setOpen] = useState<{
     buyerId: string;
@@ -120,7 +123,7 @@ function DagPage() {
         <input
           type="date"
           aria-label="তারিখ"
-          className="simple-input min-w-0 max-w-[220px] flex-1"
+          className="simple-input min-w-[150px] max-w-[220px] flex-1"
           value={date}
           onChange={(e) => e.target.value && go(e.target.value)}
         />
@@ -137,6 +140,10 @@ function DagPage() {
             আজ
           </Button>
         )}
+        <Button variant="outline" onClick={() => setShowPayments(true)}>
+          <ListChecks />
+          জমার তালিকা
+        </Button>
       </div>
       <div className="mt-4 grid grid-cols-3 gap-2 sm:gap-3">
         {[
@@ -347,6 +354,26 @@ function DagPage() {
           </tfoot>
         </table>
       </div>
+      <Sheet open={showPayments} onOpenChange={setShowPayments}>
+        <SheetContent
+          side="bottom"
+          className="mx-auto max-h-[88dvh] w-full max-w-4xl overflow-y-auto p-3 pt-6 sm:rounded-t-xl sm:p-6"
+        >
+          <SheetHeader>
+            <SheetTitle>জমার তালিকা</SheetTitle>
+          </SheetHeader>
+          <DayPayments
+            date={date}
+            payments={data.payments}
+            onDate={go}
+            canOpen={(id) => rows.some((row) => row.buyerId === id)}
+            onOpen={(buyerId) => {
+              setShowPayments(false);
+              setOpen({ buyerId, view: "row" });
+            }}
+          />
+        </SheetContent>
+      </Sheet>
       <Sheet open={!!open} onOpenChange={(v) => !v && setOpen(undefined)}>
         <SheetContent
           side="bottom"
@@ -499,6 +526,8 @@ function QuickPayment({
     const previous = cache.getQueryData<DagQueryData>(key);
     const payment = {
       for_date: null,
+      chalan_id: null,
+      buyer_name: buyerName,
       id: `pending-${Date.now()}`,
       buyer_id: buyerId,
       date,
@@ -1581,6 +1610,181 @@ function DagStatement({
           </tr>
         </tfoot>
       </table>
+    </div>
+  );
+}
+
+type DayPayment = DagQueryData["payments"][number];
+
+const paymentTime = (iso: string) =>
+  new Date(iso).toLocaleTimeString("bn-BD", {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "Asia/Dhaka",
+  });
+/** "৯/১২ দাগের", "চালানে", the note: whatever says what a জমা was for. */
+const paymentFor = (p: DayPayment) =>
+  [p.for_date && `${short(p.for_date)} দাগের`, p.chalan_id && "চালানে", p.note]
+    .filter(Boolean)
+    .join(", ");
+
+/** Every জমা of one day in one place: who paid how much, with the day's total and a PDF. */
+function DayPayments({
+  date,
+  payments,
+  onDate,
+  canOpen,
+  onOpen,
+}: {
+  date: string;
+  payments: DayPayment[];
+  onDate: (date: string) => void;
+  canOpen: (buyerId: string) => boolean;
+  onOpen: (buyerId: string) => void;
+}) {
+  const statement = useRef<HTMLDivElement>(null);
+  const [printing, setPrinting] = useState(false);
+  const { rows, total } = paymentsByBuyer(payments);
+  async function downloadPdf() {
+    if (!statement.current) return;
+    setPrinting(true);
+    try {
+      await downloadStatement(statement.current, `joma-${date}.pdf`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "PDF তৈরি করা যায়নি");
+    } finally {
+      setPrinting(false);
+    }
+  }
+  const cell = { border: "1px solid #bac9cc", padding: "8px 10px", textAlign: "left" } as const;
+  const right = { ...cell, textAlign: "right" } as const;
+  return (
+    <div className="space-y-4 p-1 pt-4 sm:p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          variant="outline"
+          size="icon"
+          aria-label="জমার আগের দিন"
+          onClick={() => onDate(shift(date, -1))}
+        >
+          <ChevronLeft />
+        </Button>
+        <input
+          type="date"
+          aria-label="জমার তারিখ"
+          className="simple-input min-w-[150px] max-w-[220px] flex-1"
+          value={date}
+          onChange={(e) => e.target.value && onDate(e.target.value)}
+        />
+        <Button
+          variant="outline"
+          size="icon"
+          aria-label="জমার পরের দিন"
+          onClick={() => onDate(shift(date, 1))}
+        >
+          <ChevronRight />
+        </Button>
+        {rows.length > 0 && (
+          <Button variant="outline" disabled={printing} onClick={() => void downloadPdf()}>
+            <Download />
+            {printing ? "PDF তৈরি হচ্ছে…" : "PDF ডাউনলোড"}
+          </Button>
+        )}
+      </div>
+      <div className="flex items-center justify-between gap-3 rounded-lg bg-muted p-3 font-bold">
+        <span>মোট জমা ({bn(rows.length)} জন)</span>
+        <span>৳ {money(total)}</span>
+      </div>
+      {rows.length === 0 ? (
+        <p className="py-6 text-center text-muted-foreground">এই দিনে কোনো জমা নেই।</p>
+      ) : (
+        <ol
+          aria-label="জমার তালিকা"
+          className="divide-y divide-border rounded-lg border border-border"
+        >
+          {rows.map((row, i) => (
+            <li key={row.buyerId} className="flex items-start justify-between gap-3 p-3">
+              <div className="min-w-0">
+                <span className="mr-2 text-muted-foreground">{bn(i + 1)}.</span>
+                {canOpen(row.buyerId) ? (
+                  <button
+                    type="button"
+                    className="text-left font-semibold text-primary underline-offset-4 hover:underline"
+                    onClick={() => onOpen(row.buyerId)}
+                  >
+                    {row.name}
+                  </button>
+                ) : (
+                  <span className="font-semibold">{row.name}</span>
+                )}
+                {row.payments.map((p) => (
+                  <div key={p.id} className="mt-1 text-sm text-muted-foreground">
+                    {paymentTime(p.created_at)}
+                    {row.payments.length > 1 && ` — ৳ ${money(p.amount)}`}
+                    {paymentFor(p) && ` — ${paymentFor(p)}`}
+                  </div>
+                ))}
+              </div>
+              <strong className="whitespace-nowrap">৳ {money(row.total)}</strong>
+            </li>
+          ))}
+        </ol>
+      )}
+      <div className="invoice-export-stage" aria-hidden="true">
+        <div
+          ref={statement}
+          style={{
+            width: 794,
+            padding: 32,
+            background: "#ffffff",
+            color: "#172e38",
+            fontSize: 16,
+          }}
+        >
+          <div style={{ textAlign: "center", fontSize: 24, fontWeight: 700 }}>
+            ডাঃ সনেট মাছের আড়ৎ
+          </div>
+          <div style={{ textAlign: "center", margin: "4px 0 20px", fontSize: 18 }}>
+            জমার তালিকা — {longDate(date)}
+          </div>
+          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+            <thead>
+              <tr style={{ background: "#eef4f4" }}>
+                <th style={cell}>ক্রম</th>
+                <th style={cell}>পাইকার</th>
+                <th style={cell}>বিবরণ</th>
+                <th style={right}>জমা</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, i) => (
+                <tr key={row.buyerId}>
+                  <td style={cell}>{bn(i + 1)}</td>
+                  <td style={cell}>{row.name}</td>
+                  <td style={cell}>
+                    {row.payments.map((p) => (
+                      <div key={p.id}>
+                        {[row.payments.length > 1 && `৳ ${money(p.amount)}`, paymentFor(p)]
+                          .filter(Boolean)
+                          .join(" — ")}
+                      </div>
+                    ))}
+                  </td>
+                  <td style={right}>৳ {money(row.total)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr style={{ background: "#eef4f4", fontWeight: 700 }}>
+                <td style={cell} colSpan={3}>
+                  মোট জমা ({bn(rows.length)} জন)
+                </td>
+                <td style={right}>৳ {money(total)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
     </div>
   );
 }

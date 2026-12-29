@@ -36,7 +36,7 @@ export const getDag = createServerFn({ method: "GET" })
       ),
       context.supabase
         .from("buyer_payments")
-        .select("id,buyer_id,amount,note,created_at,for_date")
+        .select("id,buyer_id,amount,note,created_at,for_date,chalan_id,buyers(name)")
         .eq("date", data.date)
         .order("created_at"),
       context.supabase.from("buyer_nonrefundable").select("buyer_id,amount").eq("date", data.date),
@@ -71,7 +71,12 @@ export const getDag = createServerFn({ method: "GET" })
     return {
       buyers: buyers.data,
       entries: entries.data.map((e) => ({ ...e, charge: Number(e.charge), paid: Number(e.paid) })),
-      payments: payments.data.map((p) => ({ ...p, amount: Number(p.amount) })),
+      payments: payments.data.map(({ buyers: buyer, ...p }) => ({
+        ...p,
+        amount: Number(p.amount),
+        // Also for a deleted (hidden) buyer, who is not in `buyers`.
+        buyer_name: buyer?.name ?? "মুছে ফেলা পাইকার",
+      })),
       /** জমা meant for one day's দাগ. */
       targeted: targeted.data.map((p) => ({ ...p, amount: Number(p.amount) })),
       /** দাগ edits: signed difference added to that day's দাগ. Chalans are never changed. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPaymentToEntries, computeDag, nearBuyerNames, normalizeBuyerName } from "@/lib/dag";
+import { applyPaymentToEntries, computeDag, nearBuyerNames, normalizeBuyerName, paymentsByBuyer } from "@/lib/dag";
 
 const e = (buyer_id: string, entry_date: string, charge: number, paid = 0) => ({
   buyer_id,
@@ -97,5 +97,17 @@ describe("জমা meant for one day's দাগ", () => {
       { ...aimed[0]!, for_date: "2026-11-30" },
     ]);
     expect(rows[0]!.remaining).toBe(800);
+  });
+});
+
+describe("দিনের জমার তালিকা", () => {
+  it("adds a buyer's payments into one row and totals the day", () => {
+    const pay = (buyer_id: string, amount: number) => ({ buyer_id, buyer_name: buyer_id, amount });
+    const { rows, total } = paymentsByBuyer([pay("b", 100.1), pay("a", 50), pay("b", 200.2)]);
+    expect(rows.map((r) => [r.name, r.total, r.payments.length])).toEqual([
+      ["b", 300.3, 2],
+      ["a", 50, 1],
+    ]);
+    expect(total).toBe(350.3);
   });
 });

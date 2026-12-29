@@ -137,3 +137,23 @@ export function oldSlots(old: Record<string, number>): OldSlot[] {
     };
   });
 }
+
+/** The day's জমা, one row per buyer in the order they first paid, with each payment under it. */
+export function paymentsByBuyer<P extends { buyer_id: string; buyer_name: string; amount: number }>(
+  payments: P[],
+) {
+  const rows = new Map<string, { buyerId: string; name: string; total: number; payments: P[] }>();
+  for (const p of payments) {
+    const row = rows.get(p.buyer_id) ?? {
+      buyerId: p.buyer_id,
+      name: p.buyer_name,
+      total: 0,
+      payments: [],
+    };
+    row.total = round(row.total + p.amount);
+    row.payments.push(p);
+    rows.set(p.buyer_id, row);
+  }
+  const list = [...rows.values()];
+  return { rows: list, total: round(list.reduce((s, r) => s + r.total, 0)) };
+}
