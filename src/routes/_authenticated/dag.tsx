@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
+import { Fragment, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -1244,41 +1244,28 @@ function TotalStatement({
   date: string;
   payments: Array<{ id: string; amount: number; note: string; for_date: string | null }>;
 }) {
-  const cell = { border: "1px solid #bac9cc", padding: "8px 10px", textAlign: "left" } as const;
-  const right = { ...cell, textAlign: "right" } as const;
   const line = (key: string, label: ReactNode, value: number, strong = false) => (
-    <tr key={key} style={strong ? { background: "#eef4f4", fontWeight: 700 } : undefined}>
-      <td style={cell}>{label}</td>
-      <td style={right}>
-        {value < 0 ? "− " : ""}৳ {money(Math.abs(value))}
+    <tr key={key} className={strong ? "receipt-strong" : undefined}>
+      <td>{label}</td>
+      <td className="receipt-money">
+        {value < 0 ? "− " : ""}
+        {money(Math.abs(value))}
       </td>
     </tr>
   );
   return (
-    <div
+    <StatementSheet
       ref={ref}
-      style={{ width: 794, padding: 32, background: "#ffffff", color: "#172e38", fontSize: 16 }}
+      title="দাগ — মোট হিসাব"
+      name={buyer.name}
+      dates={longDate(date)}
+      contact={buyer}
     >
-      <div style={{ textAlign: "center", fontSize: 24, fontWeight: 700 }}>ডাঃ সনেট মাছের আড়ৎ</div>
-      <div style={{ textAlign: "center", marginTop: 4, fontSize: 18 }}>দাগ — মোট হিসাব</div>
-      <div style={{ display: "flex", justifyContent: "space-between", margin: "20px 0 12px" }}>
-        <span>
-          পাইকার: <strong>{buyer.name}</strong>
-          {(buyer.address || buyer.phone) && (
-            <span style={{ display: "block", marginTop: 4 }}>
-              {[buyer.address, buyer.phone].filter(Boolean).join(", ")}
-            </span>
-          )}
-        </span>
-        <span>
-          তারিখ: <strong>{longDate(date)}</strong>
-        </span>
-      </div>
-      <table style={{ width: "100%", borderCollapse: "collapse" }}>
+      <table className="receipt-table">
         <thead>
-          <tr style={{ background: "#eef4f4" }}>
-            <th style={cell}>বিবরণ</th>
-            <th style={right}>টাকা</th>
+          <tr>
+            <th>বিবরণ</th>
+            <th className="receipt-money">টাকা</th>
           </tr>
         </thead>
         <tbody>
@@ -1297,9 +1284,46 @@ function TotalStatement({
               -p.amount,
             ),
           )}
-          {line("left", "অবশিষ্ট", row.remaining, true)}
         </tbody>
       </table>
+      <div className="receipt-net">
+        অবশিষ্ট: {row.remaining < 0 ? "− " : ""}
+        {money(Math.abs(row.remaining))} টাকা
+      </div>
+    </StatementSheet>
+  );
+}
+
+/**
+ * The frame of every buyer PDF: the chalan's own `.receipt` sheet (same banner, width and font
+ * sizes), so the two print alike.
+ */
+function StatementSheet({
+  ref,
+  title,
+  name,
+  dates,
+  contact,
+  children,
+}: {
+  ref: Ref<HTMLDivElement>;
+  title: string;
+  name?: string;
+  dates: string;
+  contact?: { address: string; phone: string };
+  children: ReactNode;
+}) {
+  return (
+    <div ref={ref} className="receipt">
+      <img className="receipt-banner" src="/chalan-banner.png" alt="" />
+      <div className="receipt-body">
+        <div className="receipt-title">{title}</div>
+        {name && <div>নাম: {name}</div>}
+        {contact?.address && <div>ঠিকানা: {contact.address}</div>}
+        {contact?.phone && <div>মোবাইল: {contact.phone}</div>}
+        <div>তারিখ: {dates}</div>
+        {children}
+      </div>
     </div>
   );
 }
@@ -1524,93 +1548,79 @@ function DagStatement({
   hand: Array<{ id: string; date: string; amount: number; note: string }>;
   edits: DagEdit[];
 }) {
-  const cell = { border: "1px solid #bac9cc", padding: "8px 10px", textAlign: "left" } as const;
-  const right = { ...cell, textAlign: "right" } as const;
   const total =
     lines.reduce((s, l) => s + l.exact, 0) +
     hand.reduce((s, h) => s + h.amount, 0) +
     edits.reduce((s, e) => s + e.amount, 0);
   const kg = lines.reduce((s, l) => s + l.weight, 0);
   const multiDay = from !== to || hand.some((h) => h.date !== from);
+  const rows = [
+    ...hand.map((h) => ({ date: h.date, hand: h, line: undefined })),
+    ...lines.map((l) => ({ date: l.date, hand: undefined, line: l })),
+  ].sort((x, y) => x.date.localeCompare(y.date));
+  const dated = (d: string, text: string) => (multiDay ? `${longDate(d)} — ${text}` : text);
   return (
-    <div
+    <StatementSheet
       ref={ref}
-      style={{ width: 794, padding: 32, background: "#ffffff", color: "#172e38", fontSize: 16 }}
+      title="দাগ — চালানের হিসাব"
+      name={buyerName}
+      dates={from === to ? longDate(from) : `${longDate(from)} — ${longDate(to)}`}
     >
-      <div style={{ textAlign: "center", fontSize: 24, fontWeight: 700 }}>ডাঃ সনেট মাছের আড়ৎ</div>
-      <div style={{ textAlign: "center", marginTop: 4, fontSize: 18 }}>দাগ — চালানের হিসাব</div>
-      <div style={{ display: "flex", justifyContent: "space-between", margin: "20px 0 12px" }}>
-        <span>
-          পাইকার: <strong>{buyerName}</strong>
-        </span>
-        <span>
-          তারিখ:{" "}
-          <strong>{from === to ? longDate(from) : `${longDate(from)} — ${longDate(to)}`}</strong>
-        </span>
-      </div>
-      <table style={{ width: "100%", borderCollapse: "collapse" }}>
+      <table className="receipt-table">
         <thead>
-          <tr style={{ background: "#eef4f4" }}>
-            {[...(multiDay ? ["তারিখ"] : []), "চালান", "বিক্রেতা", "মাছ", "ওজন", "দর", "টাকা"].map(
-              (h, i, all) => (
-                <th key={h} style={i >= all.length - 3 ? right : cell}>
-                  {h}
-                </th>
-              ),
-            )}
+          <tr>
+            <th>মাছের নাম</th>
+            <th>ওজন</th>
+            <th>দর</th>
+            <th className="receipt-money">টাকা</th>
           </tr>
         </thead>
         <tbody>
-          {[
-            ...hand.map((h) => ({ date: h.date, hand: h, line: undefined })),
-            ...lines.map((l) => ({ date: l.date, hand: undefined, line: l })),
-          ]
-            .sort((x, y) => x.date.localeCompare(y.date))
-            .map(({ hand: h, line: l }, i) =>
-              h ? (
-                <tr key={h.id}>
-                  {multiDay && <td style={cell}>{longDate(h.date)}</td>}
-                  <td style={cell} colSpan={5}>
-                    দাগ (হাতে লেখা){h.note ? ` — ${h.note}` : ""}
-                  </td>
-                  <td style={right}>৳ {money(h.amount)}</td>
+          {rows.map(({ hand: h, line: l }, i) =>
+            h ? (
+              <tr key={h.id}>
+                <td colSpan={3}>
+                  {dated(h.date, `দাগ (হাতে লেখা)${h.note ? ` — ${h.note}` : ""}`)}
+                </td>
+                <td className="receipt-money">{money(h.amount)}</td>
+              </tr>
+            ) : l ? (
+              <Fragment key={`${l.chalan_id}-${i}`}>
+                {/* Four columns fit at the chalan's font size, so each chalan gets a line of its own. */}
+                {rows[i - 1]?.line?.chalan_id !== l.chalan_id && (
+                  <tr className="receipt-group">
+                    <td colSpan={4}>
+                      {dated(
+                        l.date,
+                        [l.number !== null && `চালান নং ${bn(l.number)}`, l.supplier_name]
+                          .filter(Boolean)
+                          .join(" — "),
+                      )}
+                    </td>
+                  </tr>
+                )}
+                <tr>
+                  <td>{l.fish}</td>
+                  <td>{bn(l.weight)}</td>
+                  <td>{bn(l.rate)}</td>
+                  <td className="receipt-money">{money(l.exact)}</td>
                 </tr>
-              ) : l ? (
-                <tr key={`${l.chalan_id}-${i}`}>
-                  {multiDay && <td style={cell}>{longDate(l.date)}</td>}
-                  <td style={cell}>{l.number === null ? "—" : bn(l.number)}</td>
-                  <td style={cell}>{l.supplier_name}</td>
-                  <td style={cell}>{l.fish}</td>
-                  <td style={right}>{bn(l.weight)} কেজি</td>
-                  <td style={right}>৳ {bn(l.rate)}</td>
-                  <td style={right}>৳ {money(l.exact)}</td>
-                </tr>
-              ) : null,
-            )}
+              </Fragment>
+            ) : null,
+          )}
           {edits.map((e) => (
             <tr key={`edit-${e.date}`}>
-              {multiDay && <td style={cell}>{longDate(e.date)}</td>}
-              <td style={cell} colSpan={5}>
-                দাগ এডিট
-              </td>
-              <td style={right}>
-                {e.amount < 0 ? "−" : "+"} ৳ {money(Math.abs(e.amount))}
+              <td colSpan={3}>{dated(e.date, "দাগ এডিট")}</td>
+              <td className="receipt-money">
+                {e.amount < 0 ? "−" : "+"} {money(Math.abs(e.amount))}
               </td>
             </tr>
           ))}
         </tbody>
-        <tfoot>
-          <tr style={{ background: "#eef4f4", fontWeight: 700 }}>
-            <td style={cell} colSpan={multiDay ? 4 : 3}>
-              মোট
-            </td>
-            <td style={right}>{kg ? `${bn(Number(kg.toFixed(3)))} কেজি` : ""}</td>
-            <td style={right} />
-            <td style={right}>৳ {money(total)}</td>
-          </tr>
-        </tfoot>
       </table>
-    </div>
+      {kg > 0 && <b className="receipt-weight">মোট ওজন: {bn(Number(kg.toFixed(3)))} কেজি</b>}
+      <div className="receipt-net">মোট: {money(total)} টাকা</div>
+    </StatementSheet>
   );
 }
 
@@ -1656,8 +1666,6 @@ function DayPayments({
       setPrinting(false);
     }
   }
-  const cell = { border: "1px solid #bac9cc", padding: "8px 10px", textAlign: "left" } as const;
-  const right = { ...cell, textAlign: "right" } as const;
   return (
     <div className="space-y-4 p-1 pt-4 sm:p-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -1731,59 +1739,37 @@ function DayPayments({
         </ol>
       )}
       <div className="invoice-export-stage" aria-hidden="true">
-        <div
-          ref={statement}
-          style={{
-            width: 794,
-            padding: 32,
-            background: "#ffffff",
-            color: "#172e38",
-            fontSize: 16,
-          }}
-        >
-          <div style={{ textAlign: "center", fontSize: 24, fontWeight: 700 }}>
-            ডাঃ সনেট মাছের আড়ৎ
-          </div>
-          <div style={{ textAlign: "center", margin: "4px 0 20px", fontSize: 18 }}>
-            জমার তালিকা — {longDate(date)}
-          </div>
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+        <StatementSheet ref={statement} title="জমার তালিকা" dates={longDate(date)}>
+          <table className="receipt-table">
             <thead>
-              <tr style={{ background: "#eef4f4" }}>
-                <th style={cell}>ক্রম</th>
-                <th style={cell}>পাইকার</th>
-                <th style={cell}>বিবরণ</th>
-                <th style={right}>জমা</th>
+              <tr>
+                <th>ক্রম</th>
+                <th>পাইকার</th>
+                <th className="receipt-money">জমা</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((row, i) => (
                 <tr key={row.buyerId}>
-                  <td style={cell}>{bn(i + 1)}</td>
-                  <td style={cell}>{row.name}</td>
-                  <td style={cell}>
-                    {row.payments.map((p) => (
-                      <div key={p.id}>
-                        {[row.payments.length > 1 && `৳ ${money(p.amount)}`, paymentFor(p)]
-                          .filter(Boolean)
-                          .join(" — ")}
-                      </div>
-                    ))}
+                  <td>{bn(i + 1)}</td>
+                  <td>
+                    {row.name}
+                    {row.payments.map((p) => {
+                      const text = [row.payments.length > 1 && money(p.amount), paymentFor(p)]
+                        .filter(Boolean)
+                        .join(" — ");
+                      return text && <div key={p.id}>{text}</div>;
+                    })}
                   </td>
-                  <td style={right}>৳ {money(row.total)}</td>
+                  <td className="receipt-money">{money(row.total)}</td>
                 </tr>
               ))}
             </tbody>
-            <tfoot>
-              <tr style={{ background: "#eef4f4", fontWeight: 700 }}>
-                <td style={cell} colSpan={3}>
-                  মোট জমা ({bn(rows.length)} জন)
-                </td>
-                <td style={right}>৳ {money(total)}</td>
-              </tr>
-            </tfoot>
           </table>
-        </div>
+          <div className="receipt-net">
+            মোট জমা ({bn(rows.length)} জন): {money(total)} টাকা
+          </div>
+        </StatementSheet>
       </div>
     </div>
   );
