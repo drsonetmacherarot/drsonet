@@ -1,3 +1,4 @@
+import { Fragment, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { ArrowLeft, BookOpen, MapPin, Phone, Printer } from "lucide-react";
@@ -8,8 +9,9 @@ import { PaymentEditor } from "@/components/payment-editor";
 import { Workspace } from "@/components/workspace";
 import { buyerOptions } from "@/lib/buyer-queries";
 import { chalanHead } from "@/lib/chalan-queries";
-import { bn } from "@/lib/chalan-schema";
-import { printPage } from "@/lib/android-bridge";
+import { bn, dhakaDate } from "@/lib/chalan-schema";
+import { toast } from "sonner";
+import { StatementSheet } from "@/components/statement-sheet";
 
 export const Route = createFileRoute("/_authenticated/dues_/$id")({
   loader: ({ context, params }) => context.queryClient.ensureQueryData(buyerOptions(params.id)),
@@ -21,7 +23,23 @@ export const Route = createFileRoute("/_authenticated/dues_/$id")({
   component: BuyerLedger,
 });
 
+const longDate = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString("bn-BD");
+
 function BuyerLedger() {
+  const sheet = useRef<HTMLDivElement>(null);
+  const [printing, setPrinting] = useState(false);
+  async function print() {
+    if (!sheet.current) return;
+    setPrinting(true);
+    try {
+      const { printStatement } = await import("@/lib/chalan-pdf");
+      await printStatement(sheet.current, "খতিয়ান");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "প্রিন্ট করা যায়নি");
+    } finally {
+      setPrinting(false);
+    }
+  }
   const { id } = Route.useParams();
   const { data } = useSuspenseQuery(buyerOptions(id));
   const { buyer, entries, payments, nonrefundable, oldDues, edits } = data;
@@ -92,9 +110,37 @@ function BuyerLedger() {
           <div className="text-sm text-muted-foreground">বর্তমান মোট বকেয়া</div>
           <strong className="text-2xl">৳ {money(running)}</strong>
         </div>
-        <Button variant="outline" className="print-hidden" onClick={() => printPage()}>
-          <Printer />স্টেটমেন্ট প্রিন্ট
+        <Button variant="outline" className="print-hidden" disabled={printing} onClick={() => void print()}>
+          <Printer />{printing ? "প্রিন্ট তৈরি হচ্ছে…" : "স্টেটমেন্ট প্রিন্ট"}
         </Button>
+      </div>
+      {/* What "স্টেটমেন্ট প্রিন্ট" prints: the chalan's own sheet, so same paper width and font sizes. */}
+      <div className="receipt-stage" aria-hidden="true">
+        <StatementSheet ref={sheet} title="পাইকারের খতিয়ান" name={buyer.name} dates={longDate(dhakaDate())} contact={buyer}>
+          <table className="receipt-table">
+            <thead>
+              <tr><th>বিবরণ</th><th>ওজন</th><th>দর</th><th className="receipt-money">টাকা</th><th className="receipt-money">বাকি</th></tr>
+            </thead>
+            <tbody>
+              {statement.map((row, i) => (
+                <Fragment key={i}>
+                  {statement[i - 1]?.date !== row.date && (
+                    <tr className="receipt-group"><td colSpan={5}>{longDate(row.date)}</td></tr>
+                  )}
+                  <tr>
+                    <td colSpan={row.kind === "line" ? 1 : 3}>{row.label}</td>
+                    {row.kind === "line" && <><td>{bn(row.weight ?? 0)}</td><td>{bn(row.rate ?? 0)}</td></>}
+                    <td className="receipt-money">{row.amount < 0 ? "− " : ""}{money(Math.abs(row.amount))}</td>
+                    <td className="receipt-money">{row.balance < 0 ? "− " : ""}{money(Math.abs(row.balance))}</td>
+                  </tr>
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
+          <b className="receipt-weight">মোট ওজন: {bn(totalWeight)} কেজি</b>
+          <b className="receipt-weight">মোট টাকা: {money(totalAmount)} টাকা</b>
+          <div className="receipt-net">বর্তমান বকেয়া: {running < 0 ? "− " : ""}{money(Math.abs(running))} টাকা</div>
+        </StatementSheet>
       </div>
       <h2 className="section-head">লেনদেন ও চলতি বাকি</h2>
       <div className="invoice-table-scroll mb-6">

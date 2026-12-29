@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Fragment, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
+import { StatementSheet } from "@/components/statement-sheet";
 import {
   ChevronLeft,
   ChevronRight,
@@ -1291,40 +1292,6 @@ function TotalStatement({
         {money(Math.abs(row.remaining))} টাকা
       </div>
     </StatementSheet>
-  );
-}
-
-/**
- * The frame of every buyer PDF: the chalan's own `.receipt` sheet (same banner, width and font
- * sizes), so the two print alike.
- */
-function StatementSheet({
-  ref,
-  title,
-  name,
-  dates,
-  contact,
-  children,
-}: {
-  ref: Ref<HTMLDivElement>;
-  title: string;
-  name?: string;
-  dates: string;
-  contact?: { address: string; phone: string };
-  children: ReactNode;
-}) {
-  return (
-    <div ref={ref} className="receipt">
-      <img className="receipt-banner" src="/chalan-banner.png" alt="" />
-      <div className="receipt-body">
-        <div className="receipt-title">{title}</div>
-        {name && <div>নাম: {name}</div>}
-        {contact?.address && <div>ঠিকানা: {contact.address}</div>}
-        {contact?.phone && <div>মোবাইল: {contact.phone}</div>}
-        <div>তারিখ: {dates}</div>
-        {children}
-      </div>
-    </div>
   );
 }
 

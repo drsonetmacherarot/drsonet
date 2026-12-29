@@ -1,6 +1,7 @@
 // Browser-only export; imported dynamically by the invoice actions.
 import { jsPDF } from "jspdf";
-import { toCanvas } from "html-to-image";
+import { toCanvas, toSvg } from "html-to-image";
+import { androidBridge, dataUriBase64 } from "./android-bridge";
 
 export const CHALAN_PAGE = { width: 1036, height: 1554, margin: 34 } as const;
 
@@ -63,7 +64,13 @@ export async function printReceipt(receipt: HTMLElement) {
   await document.fonts.ready;
   await Promise.all([...receipt.querySelectorAll("img")].map((img) => img.decode().catch(() => undefined)));
   const canvas = await toCanvas(receipt, { pixelRatio: 2, cacheBust: false, backgroundColor: "#ffffff" });
-  const pageHeight = Math.ceil(canvas.height * CHALAN_PAGE.width / canvas.width);
+  await printPages([{ height: Math.ceil(canvas.height * CHALAN_PAGE.width / canvas.width), images: [{ src: canvas.toDataURL("image/jpeg", 0.92), height: 0 }] }]);
+}
+
+/** One paper page (pt): images stacked from the top, each `height` pt tall. */
+type SheetPage = { height: number; images: Array<{ src: string; height: number }> };
+
+async function printPages(pages: SheetPage[]) {
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");
   frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;";
@@ -72,11 +79,16 @@ export async function printReceipt(receipt: HTMLElement) {
   const win = frame.contentWindow;
   if (!doc || !win) { frame.remove(); throw new Error("প্রিন্ট খোলা যায়নি"); }
   doc.open();
-  doc.write(`<!doctype html><html><head><style>@page{size:${CHALAN_PAGE.width}pt ${pageHeight}pt;margin:0}html,body{margin:0;padding:0}img{display:block;width:100%;height:auto;break-inside:auto}</style></head><body><img alt=""></body></html>`);
+  // The spare 1pt keeps rounding from pushing out an empty extra page.
+  const sizes = pages.map((page, i) => `@page p${i}{size:${CHALAN_PAGE.width}pt ${page.height + 1}pt;margin:0}`).join("");
+  const body = pages.map((page, i) => `<div style="page:p${i};height:${page.height}pt;overflow:hidden">${page.images.map(() => '<img alt="">').join("")}</div>`).join("");
+  doc.write(`<!doctype html><html><head><style>${sizes}html,body{margin:0;padding:0}img{display:block;width:100%;height:auto;break-inside:auto}</style></head><body>${body}</body></html>`);
   doc.close();
-  const img = doc.querySelector("img")!;
-  img.src = canvas.toDataURL("image/jpeg", 0.92);
-  await img.decode().catch(() => undefined);
+  const sources = pages.flatMap((page) => page.images);
+  await Promise.all([...doc.querySelectorAll("img")].map((img, i) => {
+    img.src = sources[i]!.src;
+    return img.decode().catch(() => undefined);
+  }));
   const cleanup = () => setTimeout(() => frame.remove(), 1000);
   win.addEventListener("afterprint", cleanup, { once: true });
   win.focus();
@@ -84,35 +96,80 @@ export async function printReceipt(receipt: HTMLElement) {
   setTimeout(() => frame.isConnected && frame.remove(), 120_000);
 }
 
-// PDF readers stop at 14400pt, and some phones cannot draw a canvas above about 16 million pixels.
+// PDF readers and printers stop at 14400pt, and some phones cannot draw a canvas above about 16
+// million pixels, so a long statement is drawn in parts of at most this height.
 const MAX_PAGE_HEIGHT = 14000;
-const MAX_PIXELS = 16_000_000;
+const MAX_PART_HEIGHT = 3800;
+
+/** Splits a height into parts of at most `max`, cutting below a table row wherever one fits. */
+export function partHeights(total: number, rowEnds: number[], max: number) {
+  const parts: number[] = [];
+  for (let top = 0; top < total; ) {
+    const limit = top + max;
+    const end = limit >= total ? total : Math.max(0, ...rowEnds.filter((y) => y > top && y <= limit)) || limit;
+    parts.push(end - top);
+    top = end;
+  }
+  return parts;
+}
 
 /**
- * PDF of a buyer statement drawn off screen with the chalan's `.receipt` styles: the chalan's own
- * page width and font size, one page as tall as its content. Only an extremely long one is split.
+ * A buyer statement drawn off screen with the chalan's `.receipt` styles: the chalan's own page
+ * width and font size, one page as tall as its content. Only an extremely long one gets more pages.
  */
-export async function renderStatementPdf(element: HTMLElement) {
+async function statementPages(element: HTMLElement) {
   await document.fonts.ready;
   await Promise.all([...element.querySelectorAll("img")].map((img) => img.decode().catch(() => undefined)));
-  const pixelRatio = Math.min(2, Math.sqrt(MAX_PIXELS / (element.offsetWidth * element.offsetHeight)));
-  const canvas = await toCanvas(element, { pixelRatio, cacheBust: false, backgroundColor: "#ffffff" });
   const { width } = CHALAN_PAGE;
-  const scale = width / canvas.width;
-  const sliceHeight = Math.floor(MAX_PAGE_HEIGHT / scale);
-  let pdf: ReturnType<typeof createChalanPdf> | undefined;
-  for (let top = 0; top < canvas.height; top += sliceHeight) {
-    const slice = document.createElement("canvas");
-    slice.width = canvas.width;
-    slice.height = Math.min(sliceHeight, canvas.height - top);
-    const context = slice.getContext("2d");
+  const box = element.getBoundingClientRect();
+  const rowEnds = [...element.querySelectorAll("tr")].map((tr) => Math.floor(tr.getBoundingClientRect().bottom - box.top));
+  const total = Math.ceil(box.height);
+  // Copying the element is the slow step, so it is done once and each part is drawn from the copy.
+  const drawing = new Image();
+  drawing.src = await toSvg(element, { cacheBust: false, backgroundColor: "#ffffff", width, height: total });
+  await drawing.decode();
+  const pages: SheetPage[] = [];
+  let top = 0;
+  for (const height of partHeights(total, rowEnds, MAX_PART_HEIGHT)) {
+    const canvas = document.createElement("canvas");
+    canvas.width = width * 2;
+    canvas.height = height * 2;
+    const context = canvas.getContext("2d");
     if (!context) throw new Error("PDF তৈরি করা যায়নি");
-    context.drawImage(canvas, 0, top, canvas.width, slice.height, 0, 0, slice.width, slice.height);
-    const height = Math.ceil(slice.height * scale);
-    if (pdf) pdf.addPage([width, height], height >= width ? "portrait" : "landscape");
-    else pdf = createChalanPdf(height);
-    pdf.addImage(slice.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, width, height);
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(drawing, 0, -top * 2, width * 2, total * 2);
+    let page = pages.at(-1);
+    if (!page || page.height + height > MAX_PAGE_HEIGHT) pages.push((page = { height: 0, images: [] }));
+    page.images.push({ src: canvas.toDataURL("image/jpeg", 0.92), height });
+    page.height += height;
+    top += height;
   }
-  if (!pdf) throw new Error("PDF তৈরি করা যায়নি");
+  return pages;
+}
+
+function pagesPdf(pages: SheetPage[]) {
+  const { width } = CHALAN_PAGE;
+  const pdf = createChalanPdf(pages[0]?.height);
+  pages.forEach((page, i) => {
+    if (i > 0) pdf.addPage([width, page.height], page.height >= width ? "portrait" : "landscape");
+    let top = 0;
+    for (const image of page.images) {
+      pdf.addImage(image.src, "JPEG", 0, top, width, image.height);
+      top += image.height;
+    }
+  });
   return pdf;
+}
+
+export async function renderStatementPdf(element: HTMLElement) {
+  return pagesPdf(await statementPages(element));
+}
+
+/** Prints a statement on the chalan's paper: natively in the Android app, else in a hidden frame. */
+export async function printStatement(element: HTMLElement, jobName: string) {
+  const pages = await statementPages(element);
+  const app = androidBridge();
+  if (app) app.printPdf(dataUriBase64(pagesPdf(pages).output("datauristring")), jobName);
+  else await printPages(pages);
 }
