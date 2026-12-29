@@ -36,7 +36,7 @@ function BuyerLedger() {
     payment?: { id: string; date: string; amount: number; note: string };
   };
   const ledger: LedgerRow[] = [
-    ...entries.map((e) => ({ date: e.date, kind: "line" as const, amount: e.exact, label: `${e.fish} — ${e.supplier_name}`, weight: e.weight, rate: e.rate })),
+    ...entries.map((e) => ({ date: e.date, kind: "line" as const, amount: e.exact, label: e.fish || "মাছ", weight: e.weight, rate: e.rate })),
     ...oldDues.map((o) => ({ date: o.date, kind: "old" as const, amount: o.amount, label: o.note ? `দাগ (হাতে লেখা) — ${o.note}` : "দাগ (হাতে লেখা)" })),
     ...edits.map((e) => ({ date: e.date, kind: "edit" as const, amount: e.amount, label: "দাগ এডিট" })),
     ...payments.map((p) => ({ date: p.date, kind: "pay" as const, amount: -p.amount, label: p.for_date ? `জমা (${bn(Number(p.for_date.slice(8)))}/${bn(Number(p.for_date.slice(5, 7)))} তারিখের দাগ)${p.note ? ` — ${p.note}` : ""}` : p.note || "জমা", payment: p })),
