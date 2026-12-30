@@ -410,10 +410,7 @@ export function AdvanceSupplierSheet({
               </div>
             </div>
             <div className="flex items-center justify-between gap-3 border-b border-border py-2">
-              <span>
-                বেতন
-                <span className="block text-xs text-muted-foreground">নিচের বেতন থেকে আসে</span>
-              </span>
+              <span>বেতন</span>
               <span className="shrink-0 font-semibold" aria-label="বিবিধ বেতন">
                 ৳{bn(salaryTotal)}
               </span>
