@@ -18,7 +18,7 @@ import {
   parseAdvanceAmount,
   supplierSheetTotals,
 } from "@/lib/advance";
-import { cashWithCollections } from "@/lib/chalan-cash";
+import { belowAutoMessage, cashWithCollections } from "@/lib/chalan-cash";
 import { bn } from "@/lib/chalan-schema";
 import { NameSuggestInput, type NameOption } from "./name-suggest-input";
 import { askConfirm } from "./confirm-dialog";
@@ -32,7 +32,7 @@ type Props = {
   onAddEntry?: (supplier: string, field: string, amount: number, party: string) => Promise<unknown>;
   /** Removes an অগ্রিম প্রদান / আদায় line (its amount becomes 0). */
   onRemoveEntry?: (supplier: string, field: string) => Promise<unknown>;
-  /** That day's দাগ অফেরতযোগ্য: added to the typed one, and so to মোট বিবিধ. */
+  /** That day's দাগ অফেরতযোগ্য: part of that box and of মোট বিবিধ. */
   dagNonrefundable?: { amount: number; buyers: number };
   /** The day's total from the বেতন section: a বিবিধ line that is not typed here. */
   salaryTotal?: number;
@@ -255,15 +255,19 @@ function AdvanceLine({
 /** One amount box; saves on blur when the value changed. */
 function AmountInput({
   label,
-  value,
+  value: typed,
+  auto = 0,
   onCommit,
   autoFocus = false,
 }: {
   label: string;
   value: number;
+  /** Came from the দাগ page: shown together with the typed amount, never stored with it. */
+  auto?: number;
   onCommit: (amount: number) => void;
   autoFocus?: boolean;
 }) {
+  const value = cashWithCollections(typed, auto);
   const { lockClass, ...lock } = useLockedBox(value !== 0);
   const noteChange = useSectionChange();
   return (
@@ -283,8 +287,12 @@ function AmountInput({
         const amount = parseAdvanceAmount(e.target.value);
         if (amount === null) return void toast.error("সঠিক অঙ্ক দিন");
         if (amount === value) return;
+        if (amount < auto) {
+          e.target.value = String(value);
+          return void toast.error(belowAutoMessage("দাগ", auto));
+        }
         noteChange();
-        onCommit(amount);
+        onCommit(cashWithCollections(amount, -auto));
       }}
     />
   );
@@ -411,28 +419,28 @@ export function AdvanceSupplierSheet({
             </div>
             <div className="flex items-center justify-between gap-3 border-b border-border py-2">
               <span>বেতন</span>
-              <span className="shrink-0 font-semibold" aria-label="বিবিধ বেতন">
-                ৳{bn(salaryTotal)}
-              </span>
+              <div className="w-32 shrink-0">
+                {/* Pay is typed per employee in the বেতন section; this box only shows its total. */}
+                <input
+                  readOnly
+                  aria-label="বিবিধ বেতন"
+                  className="simple-input w-24 px-1 py-1 text-right"
+                  placeholder="০"
+                  value={salaryTotal ? String(salaryTotal) : ""}
+                />
+              </div>
             </div>
             {otherMisc.map(([k, l]) => (
               <div
                 key={k}
                 className="flex items-center justify-between gap-3 border-b border-border py-2"
               >
-                <span>
-                  {l}
-                  {k === "nonrefundable" && dagNonrefundable.amount > 0 && (
-                    <span className="block text-xs text-muted-foreground">
-                      দাগ থেকে {bn(dagNonrefundable.buyers)} জনের ৳{bn(dagNonrefundable.amount)} যোগ
-                      হয়
-                    </span>
-                  )}
-                </span>
+                <span>{l}</span>
                 <div className="w-32 shrink-0">
                   <AmountInput
                     label={l}
                     value={row.values[k] ?? 0}
+                    auto={k === "nonrefundable" ? dagNonrefundable.amount : 0}
                     onCommit={(amount) => void save(row.supplier, k, amount)}
                   />
                 </div>

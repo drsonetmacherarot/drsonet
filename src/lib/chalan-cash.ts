@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { bn } from "./chalan-schema";
 
 export const chalanCashSchema = z.object({
   id: z.uuid(),
@@ -13,6 +14,10 @@ export const chalanCashSchema = z.object({
 export function cashWithCollections(base: number, collections: number) {
   return Math.round((base + collections) * 100) / 100;
 }
+
+/** A ম্যানাজার box cannot go below the part that came from another page. */
+export const belowAutoMessage = (from: string, amount: number) =>
+  `${from} থেকে ৳${bn(amount)} এসেছে, তার কম লেখা যাবে না। কমাতে হলে ${from} পেজে বদলান`;
 
 export const managerCashAdditionSchema = z.object({
   id: z.uuid(),

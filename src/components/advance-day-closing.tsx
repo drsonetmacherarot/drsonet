@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { ADVANCE_DAY_FIELDS, calculateAdvanceDay, parseAdvanceAmount } from "@/lib/advance";
 import type { AdvanceDayField, AdvanceDayValues } from "@/lib/advance";
 import { bn } from "@/lib/chalan-schema";
-import { cashWithCollections } from "@/lib/chalan-cash";
+import { belowAutoMessage, cashWithCollections } from "@/lib/chalan-cash";
 import { Printer } from "lucide-react";
 import { Button } from "./ui/button";
 import { printPage } from "@/lib/android-bridge";
@@ -68,22 +68,17 @@ function CalculatedRow({
 /** A figure filled in from elsewhere on its own; it cannot be typed. */
 function AutoRow({
   label,
-  note,
   value,
   name = label,
 }: {
   label: string;
-  note?: string;
   value: number;
   /** Accessible name, when the label is also a box elsewhere on the page. */
   name?: string;
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 py-2">
-      <span className="font-medium">
-        {label}
-        {note && <span className="ml-1 text-xs font-normal text-muted-foreground">({note})</span>}
-      </span>
+      <span className="font-medium">{label}</span>
       <span className="whitespace-nowrap font-semibold" aria-label={name}>
         ৳ {bn(value)}/-
       </span>
@@ -123,9 +118,9 @@ export function AdvanceDayClosing({
   chalanCash?: number;
   /** বিক্রেতাদের হিসাবের মোট বিবিধ: আজকের বিবিধ is this total, not typed. */
   miscTotal?: number;
-  /** That day's দাগ জমা: added to the typed পুর্বের জের আদায়. */
+  /** That day's দাগ জমা: part of the পুর্বের জের আদায় box. */
   dagCollect?: { amount: number; buyers: number };
-  /** দাগ জমা ticked "নগদ বিক্রি": added to আজকের নগদ বিক্রি. */
+  /** দাগ জমা ticked "নগদ বিক্রি": part of the আজকের নগদ বিক্রি box. */
   dagCash?: { amount: number; buyers: number };
   /** বিক্রেতাদের হিসাবের অগ্রিম আদায় lines: অগ্রিম আদায় is their total, not typed. */
   advanceCollect?: { amount: number; lines: number };
@@ -136,21 +131,28 @@ export function AdvanceDayClosing({
   const stored = Object.fromEntries(
     entries.map((entry) => [entry.field, entry.amount]),
   ) as Partial<AdvanceDayValues>;
+  // What is being typed right now, and what was typed and sent for saving on this visit.
   const [drafts, setDrafts] = useState<Partial<Record<AdvanceDayField, string>>>({});
+  const [sent, setSent] = useState<Partial<AdvanceDayValues>>({});
   const [newCash, setNewCash] = useState("");
   const [adding, setAdding] = useState(false);
   const edit = useSectionEdit("পুরো দিনের হিসাব", date ?? "");
+  // A box shows its whole figure: what came from the চালান / দাগ pages plus what was typed here.
+  // Only the typed part is stored.
+  const auto: Partial<Record<AdvanceDayField, { amount: number; from: string }>> = {
+    cash_sales: { amount: cashWithCollections(chalanCash, dagCash.amount), from: "চালান ও দাগ" },
+    old_collect: { amount: dagCollect.amount, from: "দাগ" },
+  };
+  const shown = (field: AdvanceDayField) =>
+    cashWithCollections(sent[field] ?? stored[field] ?? 0, auto[field]?.amount ?? 0);
   const rawValue = (field: AdvanceDayField) =>
-    drafts[field] ?? (stored[field] ? String(stored[field]) : "");
+    drafts[field] ?? (shown(field) ? String(shown(field)) : "");
   const values = Object.fromEntries(
     ADVANCE_DAY_FIELDS.map(([field]) => [field, parseAdvanceAmount(rawValue(field)) ?? 0]),
   ) as AdvanceDayValues;
   values.misc = miscTotal;
-  // Typed পুর্বের জের plus that day's দাগ জমা.
-  values.old_collect = cashWithCollections(values.old_collect, dagCollect.amount);
   values.advance_collect = advanceCollect.amount;
-  const autoCash = chalanCash + dagCash.amount;
-  const totals = calculateAdvanceDay(values, autoCash);
+  const totals = calculateAdvanceDay(values);
   const additionsTotal = cashAdditionsTotal;
   const cashInHand = cashWithCollections(totals.cashInHand, additionsTotal);
 
@@ -171,21 +173,33 @@ export function AdvanceDayClosing({
 
   const change = (field: AdvanceDayField, value: string) =>
     setDrafts((current) => ({ ...current, [field]: value }));
+  const endTyping = (field: AdvanceDayField) =>
+    setDrafts((current) => {
+      const next = { ...current };
+      delete next[field];
+      return next;
+    });
   const commit = (field: AdvanceDayField, raw: string) => {
+    if (drafts[field] === undefined) return;
     const value = parseAdvanceAmount(raw);
     if (value === null) return void toast.error("সঠিক অঙ্ক দিন");
-    if (value === (stored[field] ?? 0)) return;
+    endTyping(field);
+    const { amount: fixed = 0, from = "" } = auto[field] ?? {};
+    if (value < fixed) return void toast.error(belowAutoMessage(from, fixed));
+    const typed = cashWithCollections(value, -fixed);
+    // Compared with what is really stored, so a figure whose save failed can be sent again.
+    if (typed === (stored[field] ?? 0) && typed === (sent[field] ?? typed)) return;
+    setSent((current) => ({ ...current, [field]: typed }));
     edit.state.noteChange();
-    onSave(field, value);
+    onSave(field, typed);
   };
   const inputProps = { onChange: change, onCommit: commit };
-  const manualRow = (field: AdvanceDayField, note?: string) => {
+  const manualRow = (field: AdvanceDayField) => {
     const label = ADVANCE_DAY_FIELDS.find(([key]) => key === field)?.[1] ?? field;
     return (
       <div className="flex flex-wrap items-center justify-between gap-2 py-2">
         <label className="font-medium" htmlFor={`day-${field}`}>
-          {label}{" "}
-          {note && <span className="text-xs font-normal text-muted-foreground">({note})</span>}
+          {label}
         </label>
         <div className="flex items-center gap-2">
           <span className="text-muted-foreground">৳</span>
@@ -193,7 +207,7 @@ export function AdvanceDayClosing({
             field={field}
             label={label}
             value={rawValue(field)}
-            hasValue={Boolean(stored[field])}
+            hasValue={drafts[field] === undefined && shown(field) !== 0}
             {...inputProps}
           />
           <span className="text-muted-foreground">/-</span>
@@ -248,24 +262,8 @@ export function AdvanceDayClosing({
       <SectionEditProvider value={edit.state}>
         <div className="mt-4">
           {manualRow("opening_cash")}
-          {manualRow(
-            "cash_sales",
-            autoCash > 0
-              ? [
-                  chalanCash > 0 && `চালান থেকে নগদ ৳${bn(chalanCash)}`,
-                  dagCash.amount > 0 &&
-                    `দাগে নগদ বিক্রি টিক দেওয়া ${bn(dagCash.buyers)} জন পাইকারের জমা ৳${bn(dagCash.amount)}`,
-                ]
-                  .filter(Boolean)
-                  .join(" ও ") + " আপনা-আপনি যোগ হয়"
-              : undefined,
-          )}
-          {manualRow(
-            "old_collect",
-            dagCollect.amount > 0
-              ? `দাগে ${bn(dagCollect.buyers)} জন পাইকারের জমা ৳${bn(dagCollect.amount)} আপনা-আপনি যোগ হয়`
-              : undefined,
-          )}
+          {manualRow("cash_sales")}
+          {manualRow("old_collect")}
           <CalculatedRow label="মোট" value={totals.collections} />
           <AutoRow
             label="অগ্রিম আদায়"
