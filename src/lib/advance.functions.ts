@@ -17,7 +17,7 @@ export const getAdvance = createServerFn({ method: "GET" })
   .inputValidator(z.object({ date: z.iso.date() }))
   .handler(async ({ context, data }) => {
     await assertCanView(context.supabase, ["advances"], "ম্যানাজার পেজ দেখার অনুমতি নেই");
-    const [ent, day, cash, additions, additionsTotal, names] = await Promise.all([
+    const [ent, day, cash, additions, additionsTotal, names, salary] = await Promise.all([
       context.supabase
         .from("advance_entries")
         .select("supplier,field,amount,party")
@@ -33,6 +33,7 @@ export const getAdvance = createServerFn({ method: "GET" })
         .limit(20),
       context.supabase.rpc("manager_cash_addition_total", { _date: data.date }),
       context.supabase.rpc("advance_name_suggestions", { _date: data.date }),
+      context.supabase.from("salary_entries").select("amount").eq("date", data.date),
     ]);
     // পুর্বের জের আদায় = that day's দাগ জমা (payments not made on a chalan). Read with the service
     // role: a manager may see the ম্যানাজার page without the দাগ permission.
@@ -52,7 +53,14 @@ export const getAdvance = createServerFn({ method: "GET" })
         .limit(10000),
     ]);
     if (dagPayments.error || dagNonrefundable.error) throw new Error("দাগের জমা পাওয়া যায়নি");
-    if (ent.error || day.error || cash.error || additions.error || additionsTotal.error)
+    if (
+      ent.error ||
+      day.error ||
+      cash.error ||
+      additions.error ||
+      additionsTotal.error ||
+      salary.error
+    )
       throw new Error("অগ্রিম দেখার অনুমতি নেই অথবা তথ্য পাওয়া যায়নি");
     return {
       cashAdditions: additions.data.map((entry) => ({ ...entry, amount: Number(entry.amount) })),
@@ -65,6 +73,8 @@ export const getAdvance = createServerFn({ method: "GET" })
         amount: sumCashAdditions(dagNonrefundable.data.map((n) => ({ amount: Number(n.amount) }))),
         buyers: dagNonrefundable.data.length,
       },
+      // The বেতন section's total for the day; shown in বিবিধ and part of মোট বিবিধ.
+      salaryTotal: sumCashAdditions(salary.data.map((e) => ({ amount: Number(e.amount) }))),
       // Supplier names for the অগ্রিম প্রদান / আদায় name boxes, with the advance still outstanding.
       names: names.error
         ? []

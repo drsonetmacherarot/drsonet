@@ -188,14 +188,17 @@ export function SalaryTable({
   );
 }
 
-/** ম্যানাজার বেতন section for the month of the chosen date; the day totals feed আয় ব্যয় বেতন. */
+/** ম্যানাজার বেতন section for the month of the chosen date; the day totals feed আয় ব্যয় বেতন and the বিবিধ. */
 export function SalarySheet({ month }: { month: string }) {
   const qc = useQueryClient();
   const edit = useSectionEdit("বেতন", month);
   const { data, error, isLoading } = useQuery(salaryOptions(month));
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ["salary"] });
+    // The day's বেতন is a line of the ম্যানাজার বিবিধ.
+    void qc.invalidateQueries({ queryKey: ["advance"] });
     void qc.invalidateQueries({ queryKey: ["expenses", month] });
+    void qc.invalidateQueries({ queryKey: ["expense-year"] });
     void qc.invalidateQueries({ queryKey: ["dashboard", "owner"], refetchType: "none" });
   };
   const nameFn = useServerFn(saveSalaryName);

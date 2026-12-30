@@ -182,6 +182,7 @@ export function managerReport(d: ReportData): Report {
     ADVANCE_COLLECT_FIELD[1],
     `${ADVANCE_COLLECT_FIELD[1]} — নাম`,
     ...misc.map(([, l]) => l),
+    "বেতন",
     "মোট বিবিধ",
     label("opening_cash"),
     label("cash_sales"),
@@ -202,7 +203,6 @@ export function managerReport(d: ReportData): Report {
     "হাতে ক্যাশ",
     label("total_due"),
     "সর্বমোট (হাতে ক্যাশ + মোট বাকি)",
-    "বেতন (দিনের মোট)",
   ];
   const rows = dates.map((date) => {
     const sheet = buildDaySheetRow(
@@ -214,8 +214,9 @@ export function managerReport(d: ReportData): Report {
     for (const e of day.get(date) ?? []) {
       if (e.field in values) values[e.field as keyof AdvanceDayValues] = n(e.amount);
     }
-    // আজকের বিবিধ is the বিক্রেতাদের হিসাব মোট বিবিধ (not typed).
-    values.misc = sheet.miscTotal;
+    // আজকের বিবিধ is the বিক্রেতাদের হিসাব মোট বিবিধ: its boxes plus the day's বেতন (not typed).
+    const salaryTotal = sumOf(salary.get(date) ?? [], (e) => n(e.amount));
+    values.misc = cashWithCollections(sheet.miscTotal, salaryTotal);
     // পুর্বের জের আদায় is the typed amount plus the day's দাগ জমা.
     values.advance_collect = r2(sheet.values["advance_collect"] ?? 0);
     const dagDay = dagCollect.get(date) ?? [];
@@ -245,7 +246,8 @@ export function managerReport(d: ReportData): Report {
       ...misc.map(([k]) =>
         k === "boxys" ? sumOf(sheet.boxys, (b) => b.amount) : r2(sheet.values[k] ?? 0),
       ),
-      sheet.miscTotal,
+      salaryTotal,
+      values.misc,
       values.opening_cash,
       totals.cashSales,
       values.old_collect,
@@ -265,7 +267,6 @@ export function managerReport(d: ReportData): Report {
       inHand,
       values.total_due,
       cashWithCollections(inHand, values.total_due),
-      sumOf(salary.get(date) ?? [], (e) => n(e.amount)),
     ];
   });
   return { title: "ম্যানাজার", headers, rows };

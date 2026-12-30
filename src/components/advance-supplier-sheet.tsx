@@ -34,6 +34,8 @@ type Props = {
   onRemoveEntry?: (supplier: string, field: string) => Promise<unknown>;
   /** That day's দাগ অফেরতযোগ্য: added to the typed one, and so to মোট বিবিধ. */
   dagNonrefundable?: { amount: number; buyers: number };
+  /** The day's total from the বেতন section: a বিবিধ line that is not typed here. */
+  salaryTotal?: number;
   /** The day shown, for the কার্যক্রম line of এডিট / সংরক্ষণ. */
   date?: string;
 };
@@ -295,6 +297,7 @@ export function AdvanceSupplierSheet({
   onAddEntry = () => Promise.resolve(),
   onRemoveEntry = () => Promise.resolve(),
   dagNonrefundable = { amount: 0, buyers: 0 },
+  salaryTotal = 0,
   date = "",
 }: Props) {
   const edit = useSectionEdit("বিক্রেতাদের হিসাব", date);
@@ -360,7 +363,8 @@ export function AdvanceSupplierSheet({
           <div className="mb-1 flex items-baseline justify-between gap-2">
             <h3 className="font-bold">বিবিধ</h3>
             <span className="text-sm font-semibold" aria-label="মোট বিবিধ">
-              মোট বিবিধ ৳{bn(cashWithCollections(row.miscTotal, dagNonrefundable.amount))}
+              মোট বিবিধ ৳
+              {bn(cashWithCollections(row.miscTotal, dagNonrefundable.amount + salaryTotal))}
             </span>
           </div>
           <div className="grid gap-x-8 sm:grid-cols-2 xl:grid-cols-3">
@@ -404,6 +408,15 @@ export function AdvanceSupplierSheet({
                   বক্সিস
                 </button>
               </div>
+            </div>
+            <div className="flex items-center justify-between gap-3 border-b border-border py-2">
+              <span>
+                বেতন
+                <span className="block text-xs text-muted-foreground">নিচের বেতন থেকে আসে</span>
+              </span>
+              <span className="shrink-0 font-semibold" aria-label="বিবিধ বেতন">
+                ৳{bn(salaryTotal)}
+              </span>
             </div>
             {otherMisc.map(([k, l]) => (
               <div

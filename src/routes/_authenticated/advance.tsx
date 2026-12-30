@@ -93,6 +93,7 @@ function Advance() {
         entries={data.manual}
         names={data.names}
         dagNonrefundable={data.dagNonrefundable}
+        salaryTotal={data.salaryTotal}
         onSave={(supplier, field, amount) =>
           entryMut.mutateAsync({ data: { date, supplier, field, amount } })
         }
@@ -109,7 +110,10 @@ function Advance() {
         onDateChange={changeDate}
         entries={data.day}
         chalanCash={data.chalanCash}
-        miscTotal={cashWithCollections(sheetRow.miscTotal, data.dagNonrefundable.amount)}
+        miscTotal={cashWithCollections(
+          sheetRow.miscTotal,
+          data.dagNonrefundable.amount + data.salaryTotal,
+        )}
         advanceCollect={{
           amount: sheetRow.values["advance_collect"] ?? 0,
           lines: sheetRow.advances.advance_collect.length,
