@@ -616,14 +616,11 @@ function NonrefundableCell({
   buyerName,
   date,
   saved,
-  inPanel = false,
 }: {
   buyerId: string;
   buyerName: string;
   date: string;
   saved: number;
-  /** In the buyer panel: a full-size box with a সংরক্ষণ button. */
-  inPanel?: boolean;
 }) {
   const save = useServerFn(saveNonrefundable);
   const cache = useQueryClient();
@@ -671,7 +668,6 @@ function NonrefundableCell({
         cache.invalidateQueries({ queryKey: ["advance"] }),
         cache.invalidateQueries({ queryKey: ["dashboard"], refetchType: "none" }),
       ]);
-      if (inPanel) toast.success(next ? "অফেরতযোগ্য সংরক্ষণ হয়েছে" : "অফেরতযোগ্য মুছে গেছে");
     } catch (err) {
       cache.setQueryData(key, previous);
       setValue(shown);
@@ -682,18 +678,12 @@ function NonrefundableCell({
   }
 
   return (
-    <div
-      className={inPanel ? "grid gap-2 sm:grid-cols-[1fr_8rem]" : "ml-auto w-32"}
-      onClick={(event) => event.stopPropagation()}
-    >
+    <div className="ml-auto w-32" onClick={(event) => event.stopPropagation()}>
       <input
-        id={inPanel ? "panel-nonrefundable" : undefined}
-        className={
-          inPanel ? "simple-input" : "simple-input h-9 min-h-9 min-w-0 px-2 py-1 text-right"
-        }
+        className="simple-input h-9 min-h-9 min-w-0 px-2 py-1 text-right"
         inputMode="decimal"
-        aria-label={inPanel ? "অফেরতযোগ্য টাকা" : `${buyerName}-এর অফেরতযোগ্য`}
-        placeholder={inPanel ? "অফেরতযোগ্য টাকা" : "টাকা"}
+        aria-label={`${buyerName}-এর অফেরতযোগ্য`}
+        placeholder="টাকা"
         value={editing || busy ? value : display}
         disabled={busy}
         onClick={(event) => event.stopPropagation()}
@@ -711,12 +701,6 @@ function NonrefundableCell({
           }
         }}
       />
-      {/* Leaving the box saves, so pressing this button does too. */}
-      {inPanel && (
-        <Button type="button" variant="outline" className="h-[46px]" disabled={busy}>
-          {busy ? "হচ্ছে…" : "সংরক্ষণ"}
-        </Button>
-      )}
     </div>
   );
 }
@@ -899,7 +883,10 @@ function RowDetail({
   const add = useServerFn(addPayment);
   const remove = useServerFn(deletePayment);
   const cache = useQueryClient();
+  const saveOff = useServerFn(saveNonrefundable);
   const [value, setValue] = useState("");
+  /** অফেরতযোগ্য being typed; undefined shows the saved one. */
+  const [off, setOff] = useState<string>();
   const [busy, setBusy] = useState(false);
   async function refresh() {
     await cache.invalidateQueries({ queryKey: ["dag"] });
@@ -908,20 +895,39 @@ function RowDetail({
     void cache.invalidateQueries({ queryKey: ["chalan-cash"] });
     void cache.invalidateQueries({ queryKey: ["advance"] });
   }
+  /** One button for both boxes: adds the জমা and sets the day's অফেরতযোগ্য, whichever was typed. */
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const sum = amount(value);
-    if (!(sum > 0)) {
-      toast.error("টাকার অঙ্ক দিন");
-      return;
-    }
+    const sum = value.trim() === "" ? 0 : amount(value);
+    const offTyped = off ?? String(nonrefundable);
+    const offNext = offTyped.trim() === "" ? 0 : amount(offTyped);
+    if (!(sum >= 0) || !(offNext >= 0)) return void toast.error("সঠিক টাকার অঙ্ক দিন");
+    const offChanged = offNext !== nonrefundable;
+    if (sum === 0 && !offChanged) return void toast.error("টাকার অঙ্ক দিন");
     setBusy(true);
     try {
-      await add({ data: { buyerId: row.buyerId, date, amount: sum, note: "" } });
-      setValue("");
+      // First the one that is safe to send twice, so a retry never adds the জমা again.
+      if (offChanged) {
+        await saveOff({ data: { buyerId: row.buyerId, date, amount: offNext } });
+        void cache.invalidateQueries({ queryKey: ["expenses"] });
+        void cache.invalidateQueries({ queryKey: ["expense-year"] });
+        void cache.invalidateQueries({ queryKey: ["dashboard"], refetchType: "none" });
+      }
+      if (sum > 0) {
+        await add({ data: { buyerId: row.buyerId, date, amount: sum, note: "" } });
+        setValue("");
+      }
       await refresh();
-      toast.success("জমা যোগ হয়েছে");
+      setOff(undefined);
+      toast.success(
+        sum > 0 && offChanged
+          ? "জমা ও অফেরতযোগ্য যোগ হয়েছে"
+          : sum > 0
+            ? "জমা যোগ হয়েছে"
+            : "অফেরতযোগ্য আপডেট হয়েছে",
+      );
     } catch (err) {
+      await refresh();
       toast.error(err instanceof Error ? err.message : "জমা যোগ করা যায়নি");
     } finally {
       setBusy(false);
@@ -1015,40 +1021,38 @@ function RowDetail({
         ))}
       </ul>
       {canPay && (
-        <div className="space-y-3 rounded-lg border border-border p-3">
-          <form onSubmit={submit}>
-            <label className="mb-1 block font-semibold" htmlFor="panel-pay">
-              জমা
-            </label>
-            <div className="grid gap-2 sm:grid-cols-[1fr_8rem]">
-              <input
-                id="panel-pay"
-                className="simple-input"
-                inputMode="decimal"
-                aria-label="জমার টাকা"
-                placeholder="জমার টাকা"
-                value={value}
-                onChange={(e) => setValue(e.target.value)}
-              />
-              <Button type="submit" className="h-[46px]" disabled={busy}>
-                {busy ? "যোগ হচ্ছে…" : "জমা যোগ"}
-              </Button>
-            </div>
-          </form>
-          <div>
-            <label className="mb-1 block font-semibold" htmlFor="panel-nonrefundable">
-              অফেরতযোগ্য
-            </label>
-            <NonrefundableCell
-              key={date}
-              inPanel
-              buyerId={row.buyerId}
-              buyerName={buyer.name}
-              date={date}
-              saved={nonrefundable}
+        <form
+          onSubmit={submit}
+          className="grid grid-cols-2 items-end gap-2 rounded-lg border border-border p-3 sm:grid-cols-[1fr_1fr_8rem]"
+        >
+          <label className="min-w-0">
+            <span className="mb-1 block font-semibold">জমা</span>
+            <input
+              className="simple-input"
+              inputMode="decimal"
+              aria-label="জমার টাকা"
+              placeholder="টাকা"
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              disabled={busy}
             />
-          </div>
-        </div>
+          </label>
+          <label className="min-w-0">
+            <span className="mb-1 block font-semibold">অফেরতযোগ্য</span>
+            <input
+              className="simple-input"
+              inputMode="decimal"
+              aria-label="অফেরতযোগ্য টাকা"
+              placeholder="টাকা"
+              value={off ?? (nonrefundable ? String(nonrefundable) : "")}
+              onChange={(e) => setOff(e.target.value)}
+              disabled={busy}
+            />
+          </label>
+          <Button type="submit" className="col-span-2 h-[46px] sm:col-span-1" disabled={busy}>
+            {busy ? "হচ্ছে…" : "জমা"}
+          </Button>
+        </form>
       )}
       <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2">
         {totals.map(([label, v]) => (
