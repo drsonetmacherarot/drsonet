@@ -22,6 +22,19 @@ describe("সাপ্লাইয়ার খতিয়ান", () => {
   it("keeps different suppliers separate", () => {
     expect(suppliersFrom([c("ক", 1), c("খ", 2)])).toHaveLength(2);
   });
+  it("keeps saved suppliers without chalans and merges the same name", () => {
+    const saved = [
+      { name: "করিম", address: "রংপুর", phone: "017" },
+      { name: "রহিম", address: "বগুড়া", phone: "018" },
+    ];
+    expect(suppliersFrom([], saved).map((s) => [s.name, s.net, s.count])).toEqual([
+      ["করিম", 0, 0],
+      ["রহিম", 0, 0],
+    ]);
+    const list = suppliersFrom([{ ...c(" করিম ", 500), phone: "019" }], saved);
+    expect(list).toHaveLength(2);
+    expect(list[0]).toMatchObject({ address: "রংপুর", phone: "019", count: 1, net: 500 });
+  });
 });
 
 describe("সাপ্লাইয়ার পেজের ওজন", () => {

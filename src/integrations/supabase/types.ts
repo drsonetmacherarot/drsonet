@@ -547,6 +547,13 @@ export type Database = {
           },
         ];
       };
+      saved_suppliers: {
+        Row: { address: string; key: string; name: string; phone: string; saved_at: string };
+        ComputedFields: never;
+        Insert: { address?: string; key: string; name: string; phone?: string; saved_at?: string };
+        Update: { address?: string; key?: string; name?: string; phone?: string; saved_at?: string };
+        Relationships: [];
+      };
       hidden_suppliers: {
         Row: {
           hidden_at: string;
@@ -750,6 +757,10 @@ export type Database = {
       hide_buyer: {
         Args: { _id: string };
         Returns: undefined;
+      };
+      update_saved_supplier: {
+        Args: { _old: string; _name: string; _address: string; _phone: string };
+        Returns: boolean;
       };
       hide_supplier: {
         Args: { _name: string };

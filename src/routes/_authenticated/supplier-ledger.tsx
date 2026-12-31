@@ -10,7 +10,7 @@ import { chalanHead, chalansOptions } from "@/lib/chalan-queries";
 import { bn } from "@/lib/chalan-schema";
 import { supplierKey, suppliersFrom } from "@/lib/supplier";
 import { hideSupplier } from "@/lib/suppliers.functions";
-import { hiddenSuppliersOptions } from "@/lib/supplier-queries";
+import { hiddenSuppliersOptions, savedSuppliersOptions } from "@/lib/supplier-queries";
 import { askConfirm } from "@/components/confirm-dialog";
 
 export const Route = createFileRoute("/_authenticated/supplier-ledger")({
@@ -64,11 +64,12 @@ function DeleteSupplierButton({ name }: { name: string }) {
 function SupplierDirectory() {
   const { data } = useSuspenseQuery(chalansOptions);
   const { data: hidden = [] } = useQuery(hiddenSuppliersOptions);
+  const { data: saved } = useQuery(savedSuppliersOptions);
   const { data: access } = useAccess();
   const isAdmin = !!access?.isAdmin;
   const [query, setQuery] = useState("");
   const gone = new Set(hidden);
-  const list = suppliersFrom(data)
+  const list = suppliersFrom(data, saved)
     .filter((s) => !gone.has(s.key))
     .filter((s) => `${s.key} ${s.address} ${s.phone}`.includes(supplierKey(query)));
   const headers = ["নাম", "ঠিকানা", "ফোন", "চালান", "মোট পাকা", ...(isAdmin ? [""] : [])];

@@ -7,7 +7,8 @@ const clean = (value: string) => value.trim().replace(/\s+/g, " ");
 
 /**
  * সাপ্লাইয়ার খতিয়ান: change a supplier's নাম / ঠিকানা / ফোন. Suppliers have no table of their own —
- * the details live on their chalans — so every chalan of that supplier is updated. Amounts are not
+ * the details live on their chalans and, for names kept after a reset, in saved_suppliers — so every
+ * chalan of that supplier and the saved row are updated. Amounts are not
  * touched. Needs the চালান edit permission (or the owner), as editing a chalan does.
  */
 export const updateSupplier = createServerFn({ method: "POST" })
@@ -38,7 +39,6 @@ export const updateSupplier = createServerFn({ method: "POST" })
         }
       if (page.data.length < 1000) break;
     }
-    if (!ids.length) throw new Error("এই সাপ্লাইয়ারের কোনো চালান পাওয়া যায়নি");
     let updated = 0;
     // Saving a chalan makes the database work its charges out again; a chalan saved under an older
     // rule could change. Count any whose পাকা moved so the page can say so.
@@ -54,7 +54,28 @@ export const updateSupplier = createServerFn({ method: "POST" })
       for (const row of rows) if (Number(row.net) !== netBefore.get(row.id)) recalculated += 1;
     }
     if (updated < ids.length) throw new Error("চালান এডিটের অনুমতি নেই");
+    const saved = await context.supabase.rpc("update_saved_supplier", {
+      _old: data.oldName,
+      _name: data.name,
+      _address: data.address,
+      _phone: data.phone,
+    });
+    if (saved.error)
+      throw new Error("সাপ্লাইয়ারের তথ্য সংরক্ষণ হয়নি অথবা চালান এডিটের অনুমতি নেই");
+    if (!ids.length && !saved.data) throw new Error("এই সাপ্লাইয়ারকে পাওয়া যায়নি");
     return { name: data.name, chalans: updated, recalculated };
+  });
+
+/** Suppliers kept by name after the owner's reset, with or without chalans. */
+export const listSavedSuppliers = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data, error } = await context.supabase
+      .from("saved_suppliers")
+      .select("name,address,phone")
+      .order("name");
+    if (error) throw new Error("সাপ্লাইয়ারের তালিকা পাওয়া যায়নি");
+    return data;
   });
 
 /** Normalized keys of suppliers the owner deleted from সাপ্লাইয়ার খতিয়ান. */

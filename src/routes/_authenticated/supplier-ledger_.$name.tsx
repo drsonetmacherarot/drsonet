@@ -7,7 +7,7 @@ import { ArrowLeft, MapPin, Pencil, Phone, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Workspace, useAccess } from "@/components/workspace";
 import { updateSupplier } from "@/lib/suppliers.functions";
-import { hiddenSuppliersOptions } from "@/lib/supplier-queries";
+import { hiddenSuppliersOptions, savedSuppliersOptions } from "@/lib/supplier-queries";
 import { chalanHead, chalansOptions } from "@/lib/chalan-queries";
 import { bn } from "@/lib/chalan-schema";
 import { supplierKey, suppliersFrom } from "@/lib/supplier";
@@ -24,7 +24,11 @@ function SupplierLedger() {
   const { name } = Route.useParams();
   const { data } = useSuspenseQuery(chalansOptions);
   const rows = data.filter((r) => supplierKey(r.supplier_name) === supplierKey(name));
-  const s = suppliersFrom(rows)[0];
+  const { data: saved = [] } = useQuery(savedSuppliersOptions);
+  const s = suppliersFrom(
+    rows,
+    saved.filter((r) => supplierKey(r.name) === supplierKey(name)),
+  )[0];
   const { data: access } = useAccess();
   const canEdit =
     !!access?.isAdmin || !!access?.permissions.some((p) => p.module === "chalans" && p.can_edit);
@@ -156,9 +160,14 @@ function SupplierEditor({
     try {
       const result = await save({ data: { oldName: supplier.name, name, address, phone } });
       await cache.invalidateQueries({ queryKey: ["chalans"] });
+      await cache.invalidateQueries({ queryKey: ["saved-suppliers"] });
       void cache.invalidateQueries({ queryKey: ["chalan"] });
       void cache.invalidateQueries({ queryKey: ["advance"] });
-      toast.success(`সাপ্লাইয়ারের তথ্য সংরক্ষণ হয়েছে (${bn(result.chalans)}টি চালানে)`);
+      toast.success(
+        result.chalans
+          ? `সাপ্লাইয়ারের তথ্য সংরক্ষণ হয়েছে (${bn(result.chalans)}টি চালানে)`
+          : "সাপ্লাইয়ারের তথ্য সংরক্ষণ হয়েছে",
+      );
       if (result.recalculated > 0)
         toast.warning(
           `${bn(result.recalculated)}টি পুরনো চালানের পাকা টাকা বর্তমান নিয়মে নতুন করে হিসাব হয়েছে`,

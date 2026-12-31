@@ -22,6 +22,7 @@ import { buyersOptions } from "@/lib/buyer-queries";
 import { activeBuyerNames } from "@/lib/buyer-schema";
 import { nearBuyerNames } from "@/lib/dag";
 import { NameSuggestInput, type NameOption } from "./name-suggest-input";
+import { savedSuppliersOptions } from "@/lib/supplier-queries";
 
 const FISH_OPTIONS: NameOption[] = ["তে", "পা", "সি", "শিং"].map((name) => ({ name }));
 import { chalanOptions } from "@/lib/chalan-queries";
@@ -62,9 +63,20 @@ export function ChalanEditor({
     () => activeBuyerNames(buyers).map((name) => ({ name })),
     [buyers],
   );
+  const { data: savedSuppliers } = useQuery(savedSuppliersOptions);
+  // The latest chalan of a name first, then the suppliers kept without chalans.
+  const suppliers = useMemo(() => {
+    const byName = new Map<string, { name: string; address: string; phone: string }>();
+    const all = [
+      ...suggestions.map((s) => ({ name: s.supplier_name, address: s.address, phone: s.phone })),
+      ...(savedSuppliers ?? []),
+    ];
+    for (const s of all) if (!byName.has(s.name)) byName.set(s.name, s);
+    return byName;
+  }, [suggestions, savedSuppliers]);
   const supplierOptions = useMemo<NameOption[]>(
-    () => [...new Set(suggestions.map((s) => s.supplier_name))].map((name) => ({ name })),
-    [suggestions],
+    () => [...suppliers.keys()].map((name) => ({ name })),
+    [suppliers],
   );
   const [editing, setEditing] = useState(!saved);
   const [date, setDate] = useState(saved?.date ?? dhakaDate());
@@ -392,7 +404,7 @@ export function ChalanEditor({
               disabled={!editing}
               onChange={(value) => {
                 setSupplier(value);
-                const found = suggestions.find((s) => s.supplier_name === value);
+                const found = suppliers.get(value);
                 if (found) {
                   setAddress(found.address);
                   setPhone(found.phone);
