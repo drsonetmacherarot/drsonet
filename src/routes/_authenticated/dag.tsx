@@ -900,7 +900,6 @@ function RowDetail({
   const remove = useServerFn(deletePayment);
   const cache = useQueryClient();
   const [value, setValue] = useState("");
-  const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   async function refresh() {
     await cache.invalidateQueries({ queryKey: ["dag"] });
@@ -918,9 +917,8 @@ function RowDetail({
     }
     setBusy(true);
     try {
-      await add({ data: { buyerId: row.buyerId, date, amount: sum, note } });
+      await add({ data: { buyerId: row.buyerId, date, amount: sum, note: "" } });
       setValue("");
-      setNote("");
       await refresh();
       toast.success("জমা যোগ হয়েছে");
     } catch (err) {
@@ -1022,7 +1020,7 @@ function RowDetail({
             <label className="mb-1 block font-semibold" htmlFor="panel-pay">
               জমা
             </label>
-            <div className="grid gap-2 sm:grid-cols-[1fr_1fr_8rem]">
+            <div className="grid gap-2 sm:grid-cols-[1fr_8rem]">
               <input
                 id="panel-pay"
                 className="simple-input"
@@ -1031,14 +1029,6 @@ function RowDetail({
                 placeholder="জমার টাকা"
                 value={value}
                 onChange={(e) => setValue(e.target.value)}
-              />
-              <input
-                className="simple-input"
-                aria-label="নোট"
-                placeholder="নোট (ঐচ্ছিক)"
-                maxLength={200}
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
               />
               <Button type="submit" className="h-[46px]" disabled={busy}>
                 {busy ? "যোগ হচ্ছে…" : "জমা যোগ"}
