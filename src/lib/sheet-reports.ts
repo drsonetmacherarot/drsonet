@@ -144,7 +144,7 @@ export function expenseReport(d: ReportData): Report {
 
 /** ম্যানাজার: one row per day — বিক্রেতাদের হিসাব, পুরো দিনের হিসাব and the day's বেতন. */
 export function managerReport(d: ReportData): Report {
-  // দাগ অফেরতযোগ্য counts in the বিবিধ অফেরতযোগ্য with the typed one.
+  // দাগ অফেরতযোগ্য shows in the বিবিধ অফেরতযোগ্য with the typed one, but not in মোট বিবিধ.
   const entries = groupBy(
     [
       ...d.advanceEntries,
@@ -160,6 +160,7 @@ export function managerReport(d: ReportData): Report {
     ],
     (e) => e.date,
   );
+  const dagNonref = groupBy(d.nonrefundable, (e) => e.date);
   const day = groupBy(d.dayEntries, (e) => e.date);
   const additions = groupBy(d.cashAdditions, (e) => e.date);
   const cash = groupBy(d.chalanCash, (e) => e.date);
@@ -214,9 +215,13 @@ export function managerReport(d: ReportData): Report {
     for (const e of day.get(date) ?? []) {
       if (e.field in values) values[e.field as keyof AdvanceDayValues] = n(e.amount);
     }
-    // আজকের বিবিধ is the বিক্রেতাদের হিসাব মোট বিবিধ: its boxes plus the day's বেতন (not typed).
+    // আজকের বিবিধ is the বিক্রেতাদের হিসাব মোট বিবিধ: its typed boxes plus the day's
+    // বেতন, without the দাগ অফেরতযোগ্য.
     const salaryTotal = sumOf(salary.get(date) ?? [], (e) => n(e.amount));
-    values.misc = cashWithCollections(sheet.miscTotal, salaryTotal);
+    values.misc = cashWithCollections(
+      sheet.miscTotal,
+      salaryTotal - sumOf(dagNonref.get(date) ?? [], (e) => n(e.amount)),
+    );
     // পুর্বের জের আদায় is the typed amount plus the day's দাগ জমা.
     values.advance_collect = r2(sheet.values["advance_collect"] ?? 0);
     const dagDay = dagCollect.get(date) ?? [];

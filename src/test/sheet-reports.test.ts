@@ -101,16 +101,16 @@ describe("sheet page tabs", () => {
     expect(t.col(day, "অগ্রিম প্রদান")).toBe(300);
     expect(t.col(day, "অগ্রিম প্রদান — নাম")).toBe("করিম ৳300");
     expect(t.col(day, "আজকের নগদ বিক্রি")).toBe(120);
-    // আজকের বিবিধ = মোট বিবিধ (নাস্তা 40 + দাগ অফেরতযোগ্য 20 + বেতন 500), taken off the cash.
+    // আজকের বিবিধ = মোট বিবিধ (নাস্তা 40 + বেতন 500), taken off the cash; the দাগ অফেরতযোগ্য 20 is only shown.
     expect(t.col(day, "অফেরতযোগ্য")).toBe(20);
     expect(t.col(day, "বেতন")).toBe(500);
-    expect(t.col(day, "মোট বিবিধ")).toBe(560);
-    expect(t.col(day, "আজকের বিবিধ")).toBe(560);
+    expect(t.col(day, "মোট বিবিধ")).toBe(540);
+    expect(t.col(day, "আজকের বিবিধ")).toBe(540);
     // পুর্বের জের আদায় = typed 999 + the day's দাগ জমা (200 + 100).
     expect(t.col(day, "পুর্বের জের আদায়")).toBe(1299);
     // অগ্রিম আদায় = the বিক্রেতাদের হিসাব অগ্রিম আদায় lines (none here), not the typed 888.
     expect(t.col(day, "অগ্রিম আদায় (দিনের হিসাব)")).toBe(0);
-    expect(t.col(day, "হাতে ক্যাশ")).toBe(2059);
+    expect(t.col(day, "হাতে ক্যাশ")).toBe(2079);
   });
 
   it("অগ্রিম খাতা: totals and each name's running balance", () => {

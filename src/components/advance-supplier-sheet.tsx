@@ -32,7 +32,7 @@ type Props = {
   onAddEntry?: (supplier: string, field: string, amount: number, party: string) => Promise<unknown>;
   /** Removes an অগ্রিম প্রদান / আদায় line (its amount becomes 0). */
   onRemoveEntry?: (supplier: string, field: string) => Promise<unknown>;
-  /** That day's দাগ অফেরতযোগ্য: part of that box and of মোট বিবিধ. */
+  /** That day's দাগ অফেরতযোগ্য: shown in that box, never counted in মোট বিবিধ. */
   dagNonrefundable?: { amount: number; buyers: number };
   /** The day's total from the বেতন section: a বিবিধ line that is not typed here. */
   salaryTotal?: number;
@@ -371,8 +371,7 @@ export function AdvanceSupplierSheet({
           <div className="mb-1 flex items-baseline justify-between gap-2">
             <h3 className="font-bold">বিবিধ</h3>
             <span className="text-sm font-semibold" aria-label="মোট বিবিধ">
-              মোট বিবিধ ৳
-              {bn(cashWithCollections(row.miscTotal, dagNonrefundable.amount + salaryTotal))}
+              মোট বিবিধ ৳{bn(cashWithCollections(row.miscTotal, salaryTotal))}
             </span>
           </div>
           <div className="grid gap-x-8 sm:grid-cols-2 xl:grid-cols-3">

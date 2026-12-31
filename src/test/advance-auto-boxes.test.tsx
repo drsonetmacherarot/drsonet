@@ -54,6 +54,8 @@ describe("boxes fed from other pages", () => {
     expect(box.value).toBe("8");
     expect(screen.getByLabelText<HTMLInputElement>("বিবিধ বেতন").value).toBe("500");
     expect(screen.queryByText(/যোগ হয়/)).toBeNull();
+    // Only shown: মোট বিবিধ is the বেতন alone.
+    expect(screen.getByLabelText("মোট বিবিধ").textContent).toContain("৫০০");
     fireEvent.click(screen.getByLabelText("বিক্রেতাদের হিসাব এডিট"));
     type(box, "5");
     expect(onSave).not.toHaveBeenCalled();

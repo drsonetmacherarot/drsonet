@@ -110,10 +110,7 @@ function Advance() {
         onDateChange={changeDate}
         entries={data.day}
         chalanCash={data.chalanCash}
-        miscTotal={cashWithCollections(
-          sheetRow.miscTotal,
-          data.dagNonrefundable.amount + data.salaryTotal,
-        )}
+        miscTotal={cashWithCollections(sheetRow.miscTotal, data.salaryTotal)}
         advanceCollect={{
           amount: sheetRow.values["advance_collect"] ?? 0,
           lines: sheetRow.advances.advance_collect.length,
