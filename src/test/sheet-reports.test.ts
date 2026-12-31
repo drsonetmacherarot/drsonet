@@ -110,7 +110,9 @@ describe("sheet page tabs", () => {
     expect(t.col(day, "পুর্বের জের আদায়")).toBe(1299);
     // অগ্রিম আদায় = the বিক্রেতাদের হিসাব অগ্রিম আদায় lines (none here), not the typed 888.
     expect(t.col(day, "অগ্রিম আদায় (দিনের হিসাব)")).toBe(0);
-    expect(t.col(day, "হাতে ক্যাশ")).toBe(2079);
+    // The day's অগ্রিম প্রদান comes off মোট, so off the cash too.
+    expect(t.col(day, "অগ্রিম প্রদান (দিনের হিসাব)")).toBe(300);
+    expect(t.col(day, "হাতে ক্যাশ")).toBe(1779);
   });
 
   it("অগ্রিম খাতা: totals and each name's running balance", () => {

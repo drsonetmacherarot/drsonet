@@ -188,6 +188,7 @@ export function managerReport(d: ReportData): Report {
     label("opening_cash"),
     label("cash_sales"),
     label("old_collect"),
+    `${ADVANCE_PAID_FIELD[1]} (দিনের হিসাব)`,
     "মোট",
     `${label("advance_collect")} (দিনের হিসাব)`,
     "অগ্রিম আদায়সহ মোট",
@@ -232,6 +233,7 @@ export function managerReport(d: ReportData): Report {
         (e) => n(e.amount),
       ),
     );
+    const advancePaid = r2(sheet.values["advance_paid"] ?? 0);
     const totals = calculateAdvanceDay(
       values,
       sumOf(cash.get(date) ?? [], (e) => n(e.amount)) +
@@ -239,6 +241,7 @@ export function managerReport(d: ReportData): Report {
           dagDay.filter((e) => isCashSale(e.note)),
           (e) => n(e.amount),
         ),
+      advancePaid,
     );
     const added = sumOf(additions.get(date) ?? [], (e) => n(e.amount));
     const inHand = cashWithCollections(totals.cashInHand, added);
@@ -256,6 +259,7 @@ export function managerReport(d: ReportData): Report {
       values.opening_cash,
       totals.cashSales,
       values.old_collect,
+      advancePaid,
       totals.collections,
       values.advance_collect,
       totals.withAdvance,

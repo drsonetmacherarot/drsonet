@@ -104,6 +104,7 @@ export function AdvanceDayClosing({
   dagCollect = { amount: 0, buyers: 0 },
   dagCash = { amount: 0, buyers: 0 },
   advanceCollect = { amount: 0, lines: 0 },
+  advancePaid = 0,
   cashAdditions,
   cashAdditionsTotal,
   onAddCash,
@@ -124,6 +125,8 @@ export function AdvanceDayClosing({
   dagCash?: { amount: number; buyers: number };
   /** বিক্রেতাদের হিসাবের অগ্রিম আদায় lines: অগ্রিম আদায় is their total, not typed. */
   advanceCollect?: { amount: number; lines: number };
+  /** বিক্রেতাদের হিসাবের অগ্রিম প্রদান total: shown here and taken off মোট, not typed. */
+  advancePaid?: number;
   cashAdditions: Array<{ id: string; amount: number }>;
   cashAdditionsTotal: number;
   onAddCash: (amount: number) => Promise<unknown>;
@@ -152,7 +155,7 @@ export function AdvanceDayClosing({
   ) as AdvanceDayValues;
   values.misc = miscTotal;
   values.advance_collect = advanceCollect.amount;
-  const totals = calculateAdvanceDay(values);
+  const totals = calculateAdvanceDay(values, 0, advancePaid);
   const additionsTotal = cashAdditionsTotal;
   const cashInHand = cashWithCollections(totals.cashInHand, additionsTotal);
 
@@ -264,6 +267,7 @@ export function AdvanceDayClosing({
           {manualRow("opening_cash")}
           {manualRow("cash_sales")}
           {manualRow("old_collect")}
+          <AutoRow label="অগ্রিম প্রদান" name="পুরো দিনের অগ্রিম প্রদান" value={advancePaid} />
           <CalculatedRow label="মোট" value={totals.collections} />
           <AutoRow
             label="অগ্রিম আদায়"

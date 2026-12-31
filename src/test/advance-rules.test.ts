@@ -47,6 +47,18 @@ describe("অগ্রিম পাতার পুরো দিনের হি
     });
     expect(calculateAdvanceDay(example, 0)).toEqual(calculateAdvanceDay(example));
   });
+  it("takes অগ্রিম প্রদান off মোট and every total after it", () => {
+    const before = calculateAdvanceDay(example);
+    const after = calculateAdvanceDay(example, 0, 500.5);
+    for (const key of [
+      "collections",
+      "withAdvance",
+      "afterDebt",
+      "cashInHand",
+      "grandTotal",
+    ] as const)
+      expect(after[key]).toBeCloseTo(before[key] - 500.5, 2);
+  });
 
   it("adds surplus to cash in hand and the grand total", () => {
     const totals = calculateAdvanceDay({ ...example, surplus: 100 });

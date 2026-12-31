@@ -165,9 +165,10 @@ export type AdvanceDayField = (typeof ADVANCE_DAY_FIELDS)[number][0];
 export type AdvanceDayValues = Record<AdvanceDayField, number>;
 const round = (value: number) => Math.round(value * 100) / 100;
 
-export function calculateAdvanceDay(values: AdvanceDayValues, chalanCash = 0) {
+/** `advancePaid` (the day's বিক্রেতাদের হিসাব অগ্রিম প্রদান) comes off the first মোট. */
+export function calculateAdvanceDay(values: AdvanceDayValues, chalanCash = 0, advancePaid = 0) {
   const cashSales = round(values.cash_sales + chalanCash);
-  const collections = round(values.opening_cash + cashSales + values.old_collect);
+  const collections = round(values.opening_cash + cashSales + values.old_collect - advancePaid);
   const withAdvance = round(collections + values.advance_collect);
   const afterDebt = round(withAdvance - values.debt_payment);
   const cashBeforeExtras = round(afterDebt - values.purchase - values.misc);

@@ -115,6 +115,7 @@ function Advance() {
           amount: sheetRow.values["advance_collect"] ?? 0,
           lines: sheetRow.advances.advance_collect.length,
         }}
+        advancePaid={sheetRow.values["advance_paid"] ?? 0}
         dagCollect={data.dagCollect}
         dagCash={data.dagCash}
         cashAdditions={data.cashAdditions}
