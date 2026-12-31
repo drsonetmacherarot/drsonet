@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { applyPaymentToEntries, computeDag, nearBuyerNames, normalizeBuyerName, paymentsByBuyer } from "@/lib/dag";
+import {
+  applyPaymentToEntries,
+  computeDag,
+  nearBuyerNames,
+  normalizeBuyerName,
+  paymentsByBuyer,
+  buyerHistory,
+} from "@/lib/dag";
 
 const e = (buyer_id: string, entry_date: string, charge: number, paid = 0) => ({
   buyer_id,
@@ -109,5 +116,33 @@ describe("দিনের জমার তালিকা", () => {
       ["a", 50, 1],
     ]);
     expect(total).toBe(350.3);
+  });
+});
+
+describe("জমা ও বাকি", () => {
+  const e = (buyer_id: string, entry_date: string, charge: number, paid: number) => ({
+    buyer_id,
+    entry_date,
+    charge,
+    paid,
+  });
+  const entries = [
+    e("a", "2026-12-03", -5.5, 200),
+    e("a", "2026-12-01", 1000, 0),
+    e("b", "2026-12-01", 70, 0),
+    e("a", "2026-12-02", 500.5, 300),
+    e("a", "2026-12-04", 0, 0),
+  ];
+  it("shows each day's জমা and the বাকি after it", () => {
+    const rows = buyerHistory(entries, "a");
+    expect(rows.map((r) => [r.date, r.charge, r.paid, r.due])).toEqual([
+      ["2026-12-01", 1000, 0, 1000],
+      ["2026-12-02", 500.5, 300, 1200.5],
+      ["2026-12-03", -5.5, 200, 995],
+    ]);
+  });
+  it("ends at the same অবশিষ্ট as the দাগ row", () => {
+    const row = computeDag(["a"], entries, "2026-12-04").rows[0]!;
+    expect(buyerHistory(entries, "a").at(-1)!.due).toBe(row.remaining);
   });
 });

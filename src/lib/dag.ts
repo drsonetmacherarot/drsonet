@@ -69,14 +69,29 @@ export function computeDag(
     for (const due of dues) if (due.amount > 0) old[due.date] = due.amount;
     const oldSum = round(Object.values(old).reduce((s, v) => s + v, 0));
     const total = round(fresh + oldSum - credit);
-    return { buyerId, fresh, old, oldSum, credit, paidToday, paidOld, total, remaining: round(total - paidToday) };
+    return {
+      buyerId,
+      fresh,
+      old,
+      oldSum,
+      credit,
+      paidToday,
+      paidOld,
+      total,
+      remaining: round(total - paidToday),
+    };
   });
   const columns = [...new Set(rows.flatMap((row) => Object.keys(row.old)))].sort();
   return { rows, columns };
 }
 
 /** Reflect a new payment in today's দাগ before the saved data returns. */
-export function applyPaymentToEntries(entries: DagEntry[], buyerId: string, date: string, paid: number) {
+export function applyPaymentToEntries(
+  entries: DagEntry[],
+  buyerId: string,
+  date: string,
+  paid: number,
+) {
   let found = false;
   const next = entries.map((entry) => {
     if (entry.buyer_id !== buyerId || entry.entry_date !== date) return entry;
@@ -94,7 +109,11 @@ function distance(a: string, b: string) {
     prev[0] = i;
     for (let j = 1; j <= b.length; j++) {
       const temp = prev[j] ?? 0;
-      prev[j] = Math.min((prev[j] ?? 0) + 1, (prev[j - 1] ?? 0) + 1, last + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev[j] = Math.min(
+        (prev[j] ?? 0) + 1,
+        (prev[j - 1] ?? 0) + 1,
+        last + (a[i - 1] === b[j - 1] ? 0 : 1),
+      );
       last = temp;
     }
   }
@@ -113,8 +132,7 @@ export function nearBuyerNames(typed: string, names: string[]) {
     .map((item) => item.name);
 }
 
-export const money = (value: number) =>
-  value.toLocaleString("bn-BD", { maximumFractionDigits: 2 });
+export const money = (value: number) => value.toLocaleString("bn-BD", { maximumFractionDigits: 2 });
 
 export const OLD_SLOTS = 6;
 export type OldSlot = { from: string; to: string; amount: number } | null;
@@ -156,4 +174,21 @@ export function paymentsByBuyer<P extends { buyer_id: string; buyer_name: string
   }
   const list = [...rows.values()];
   return { rows: list, total: round(list.reduce((s, r) => s + r.total, 0)) };
+}
+
+/** One buyer day by day (oldest first): that day's দাগ, জমা and what was still owed at its end. */
+export function buyerHistory(entries: DagEntry[], buyerId: string) {
+  let due = 0;
+  return entries
+    .filter((e) => e.buyer_id === buyerId && (Number(e.charge) !== 0 || Number(e.paid) !== 0))
+    .sort((a, b) => a.entry_date.localeCompare(b.entry_date))
+    .map((e) => {
+      due = round(due + Number(e.charge) - Number(e.paid));
+      return {
+        date: e.entry_date,
+        charge: round(Number(e.charge)),
+        paid: round(Number(e.paid)),
+        due,
+      };
+    });
 }

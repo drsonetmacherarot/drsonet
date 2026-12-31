@@ -11,6 +11,7 @@ import {
   Plus,
   Search,
   Trash2,
+  History,
   ListChecks,
   UserX,
   Wallet,
@@ -27,6 +28,7 @@ import {
   OLD_SLOTS,
   oldSlots,
   applyPaymentToEntries,
+  buyerHistory,
   computeDag,
   paymentsByBuyer,
   money,
@@ -82,6 +84,8 @@ function DagPage() {
     !!access?.isAdmin || !!access?.permissions.some((p) => p.module === "dues" && p.can_edit);
   const [query, setQuery] = useState("");
   const [showPayments, setShowPayments] = useState(false);
+  /** জমা ও বাকি sheet: open when set; without a buyer it lists them all to pick from. */
+  const [history, setHistory] = useState<{ buyerId?: string | undefined }>();
   const [hideZero, setHideZero] = useState(false);
   const [open, setOpen] = useState<{
     buyerId: string;
@@ -144,6 +148,10 @@ function DagPage() {
         <Button variant="outline" onClick={() => setShowPayments(true)}>
           <ListChecks />
           জমার তালিকা
+        </Button>
+        <Button variant="outline" onClick={() => setHistory({})}>
+          <History />
+          জমা ও বাকি
         </Button>
       </div>
       <div className="mt-4 grid grid-cols-3 gap-2 sm:gap-3">
@@ -375,6 +383,28 @@ function DagPage() {
           />
         </SheetContent>
       </Sheet>
+      <Sheet open={!!history} onOpenChange={(v) => !v && setHistory(undefined)}>
+        <SheetContent
+          side="bottom"
+          className="mx-auto max-h-[88dvh] w-full max-w-4xl overflow-y-auto p-3 pt-6 sm:rounded-t-xl sm:p-6"
+        >
+          <SheetHeader>
+            <SheetTitle>
+              {history?.buyerId ? `${nameOf.get(history.buyerId)} — জমা ও বাকি` : "জমা ও বাকি"}
+            </SheetTitle>
+          </SheetHeader>
+          {history && (
+            <PaymentHistory
+              buyerId={history.buyerId}
+              buyers={active}
+              rows={rows}
+              entries={data.entries}
+              date={date}
+              onPick={(buyerId) => setHistory({ buyerId })}
+            />
+          )}
+        </SheetContent>
+      </Sheet>
       <Sheet open={!!open} onOpenChange={(v) => !v && setOpen(undefined)}>
         <SheetContent
           side="bottom"
@@ -426,6 +456,10 @@ function DagPage() {
                   payments={data.payments.filter((p) => p.buyer_id === open.buyerId)}
                   onDeleted={() => setOpen(undefined)}
                   onAdd={(view) => setOpen({ buyerId: open.buyerId, view })}
+                  onHistory={() => {
+                    setHistory({ buyerId: open.buyerId });
+                    setOpen(undefined);
+                  }}
                 />
               )}
             </>
@@ -867,6 +901,7 @@ function RowDetail({
   nonrefundable,
   onDeleted,
   onAdd,
+  onHistory,
 }: {
   row: DagRow;
   buyer: { id: string; name: string; address: string; phone: string };
@@ -879,6 +914,7 @@ function RowDetail({
   nonrefundable: number;
   onDeleted: () => void;
   onAdd: (view: "addOld" | "addNew") => void;
+  onHistory: () => void;
 }) {
   const add = useServerFn(addPayment);
   const remove = useServerFn(deletePayment);
@@ -983,6 +1019,10 @@ function RowDetail({
               </Button>
             </>
           )}
+          <Button variant="outline" onClick={onHistory}>
+            <History />
+            জমা ও বাকি
+          </Button>
           <Button variant="outline" disabled={printing} onClick={() => void downloadPdf()}>
             <Download />
             {printing ? "PDF তৈরি হচ্ছে…" : "PDF ডাউনলোড"}
@@ -1732,6 +1772,185 @@ function DayPayments({
           <div className="receipt-net">
             মোট জমা ({bn(rows.length)} জন): {money(total)} টাকা
           </div>
+        </StatementSheet>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * জমা ও বাকি: first every buyer with their last জমা and বাকি, then the picked one day by day: দাগ,
+ * জমা and the বাকি left at the end of that day. Built from the page's own entries, so it runs up to
+ * the page's date and ends at the same অবশিষ্ট.
+ */
+function PaymentHistory({
+  buyerId,
+  buyers,
+  rows,
+  entries,
+  date,
+  onPick,
+}: {
+  buyerId: string | undefined;
+  buyers: Array<{ id: string; name: string; address: string; phone: string }>;
+  rows: DagRow[];
+  entries: DagQueryData["entries"];
+  date: string;
+  onPick: (buyerId?: string) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const statement = useRef<HTMLDivElement>(null);
+  const [printing, setPrinting] = useState(false);
+  const signed = (value: number) => `${value < 0 ? "− " : ""}${money(Math.abs(value))}`;
+
+  const buyer = buyers.find((b) => b.id === buyerId);
+  if (!buyer) {
+    const dueOf = new Map(rows.map((row) => [row.buyerId, row.remaining]));
+    const lastPaid = new Map<string, { date: string; paid: number }>();
+    for (const e of entries)
+      if (e.paid > 0 && e.entry_date > (lastPaid.get(e.buyer_id)?.date ?? ""))
+        lastPaid.set(e.buyer_id, { date: e.entry_date, paid: e.paid });
+    const found = buyers.filter((b) =>
+      normalizeBuyerName(b.name).includes(normalizeBuyerName(query)),
+    );
+    return (
+      <div className="space-y-4 p-1 pt-4 sm:p-4">
+        <input
+          className="simple-input"
+          aria-label="জমা ও বাকির পাইকার খুঁজুন"
+          placeholder="পাইকারের নাম"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <ul aria-label="পাইকার" className="divide-y divide-border rounded-lg border border-border">
+          {found.map((b) => {
+            const last = lastPaid.get(b.id);
+            return (
+              <li key={b.id}>
+                <button
+                  type="button"
+                  className="flex w-full items-start justify-between gap-3 p-3 text-left hover:bg-muted/50"
+                  onClick={() => onPick(b.id)}
+                >
+                  <span className="min-w-0">
+                    <span className="block font-semibold text-primary">{b.name}</span>
+                    <span className="block text-sm text-muted-foreground">
+                      {last ? `শেষ জমা ${short(last.date)} — ৳ ${money(last.paid)}` : "জমা নেই"}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-right">
+                    <span className="block text-xs text-muted-foreground">বাকি</span>
+                    <strong className="whitespace-nowrap">৳ {signed(dueOf.get(b.id) ?? 0)}</strong>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+          {found.length === 0 && (
+            <li className="p-6 text-center text-muted-foreground">এই নামে কোনো পাইকার নেই।</li>
+          )}
+        </ul>
+      </div>
+    );
+  }
+
+  const days = buyerHistory(entries, buyer.id);
+  const paid = days.reduce((s, d) => s + d.paid, 0);
+  const due = days.at(-1)?.due ?? 0;
+  async function downloadPdf() {
+    if (!statement.current || !buyer) return;
+    setPrinting(true);
+    try {
+      await downloadStatement(statement.current, `joma-baki-${date}-${buyer.id.slice(0, 6)}.pdf`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "PDF তৈরি করা যায়নি");
+    } finally {
+      setPrinting(false);
+    }
+  }
+  return (
+    <div className="space-y-4 p-1 pt-4 sm:p-4">
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" onClick={() => onPick()}>
+          <ChevronLeft />
+          সব পাইকার
+        </Button>
+        {days.length > 0 && (
+          <Button variant="outline" disabled={printing} onClick={() => void downloadPdf()}>
+            <Download />
+            {printing ? "PDF তৈরি হচ্ছে…" : "PDF ডাউনলোড"}
+          </Button>
+        )}
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        {[
+          ["মোট জমা", paid],
+          ["বর্তমান বাকি", due],
+        ].map(([label, value]) => (
+          <div key={label} className="rounded-lg bg-muted p-3">
+            <div className="text-sm text-muted-foreground">{label}</div>
+            <strong className="text-lg">৳ {signed(Number(value))}</strong>
+          </div>
+        ))}
+      </div>
+      {days.length === 0 ? (
+        <p className="py-6 text-center text-muted-foreground">এই পাইকারের কোনো হিসাব নেই।</p>
+      ) : (
+        <div className="overflow-hidden rounded-lg border border-border">
+          <table className="w-full border-collapse text-sm sm:text-base">
+            <thead className="bg-muted">
+              <tr>
+                <th className="p-2 text-left sm:p-3">তারিখ</th>
+                <th className="p-2 text-right sm:p-3">দাগ</th>
+                <th className="p-2 text-right sm:p-3">জমা</th>
+                <th className="p-2 text-right sm:p-3">বাকি</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[...days].reverse().map((d) => (
+                <tr key={d.date} className="border-t border-border">
+                  <td className="whitespace-nowrap p-2 sm:p-3">{longDate(d.date)}</td>
+                  <td className="p-2 text-right sm:p-3">{d.charge ? signed(d.charge) : "—"}</td>
+                  <td className="p-2 text-right font-semibold text-primary sm:p-3">
+                    {d.paid ? money(d.paid) : "—"}
+                  </td>
+                  <td className="p-2 text-right font-bold sm:p-3">{signed(d.due)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div className="invoice-export-stage" aria-hidden="true">
+        <StatementSheet
+          ref={statement}
+          title="জমা ও বাকি"
+          name={buyer.name}
+          dates={longDate(date)}
+          contact={buyer}
+        >
+          <table className="receipt-table">
+            <thead>
+              <tr>
+                <th>তারিখ</th>
+                <th className="receipt-money">দাগ</th>
+                <th className="receipt-money">জমা</th>
+                <th className="receipt-money">বাকি</th>
+              </tr>
+            </thead>
+            <tbody>
+              {days.map((d) => (
+                <tr key={d.date}>
+                  <td>{longDate(d.date)}</td>
+                  <td className="receipt-money">{d.charge ? signed(d.charge) : "—"}</td>
+                  <td className="receipt-money">{d.paid ? money(d.paid) : "—"}</td>
+                  <td className="receipt-money">{signed(d.due)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <b className="receipt-weight">মোট জমা: {money(paid)} টাকা</b>
+          <div className="receipt-net">বর্তমান বাকি: {signed(due)} টাকা</div>
         </StatementSheet>
       </div>
     </div>
