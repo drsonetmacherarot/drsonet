@@ -372,6 +372,13 @@
       "when": 1797400013000,
       "tag": "0052_saved_suppliers",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1797400014000,
+      "tag": "0053_buyer_rate_plus_one",
+      "breakpoints": true
     }
   ]
 }

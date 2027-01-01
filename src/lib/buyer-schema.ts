@@ -30,7 +30,7 @@ export function buyerChalanEntries(buyerName: string, chalans: BuyerChalan[]) {
         date: chalan.date,
         supplier_name: chalan.supplier_name,
         ...item,
-        // The buyer pays the চালান দর rounded up to the next ৫ (buyerRate).
+        // The buyer pays ৳1 more than the চালান দর (buyerRate).
         chalanRate: item.rate,
         rate: buyerRate(item.rate),
         weight: Number((item.kg + item.fraction).toFixed(8)),

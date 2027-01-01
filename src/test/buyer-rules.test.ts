@@ -36,6 +36,6 @@ describe("পাইকারের খতিয়ান", () => {
       },
     ]);
     expect(entries.map((entry) => entry.buyer)).toEqual(["শাকিল"]);
-    expect(entries[0]?.total).toBe(200);
+    expect(entries[0]?.total).toBe(202);
   });
 });

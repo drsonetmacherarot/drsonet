@@ -51,13 +51,12 @@ export function lineAmount(row: Pick<ChalanItem, "kg" | "fraction" | "rate">) {
   return { exact, total: Math.floor(exact) };
 }
 /**
- * পাইকারের দর: the arot sells only at multiples of ৳5 (১১৫, ১২০, ১২৫…). A chalan rate between them
- * (it comes from সুট taken off the supplier) goes up to the next ৫ for the buyer: ১১১–১১৪ → ১১৫,
- * ১১৬–১১৯ → ১২০; ১১৫ stays ১১৫. Same rule as public.buyer_rate in the database.
+ * পাইকারের দর: always ৳1 more than the chalan (supplier) rate: ১২৩ → ১২৪, ১২০ → ১২১. Same rule as
+ * public.buyer_rate in the database.
  */
 export function buyerRate(rate: number) {
   if (!Number.isFinite(rate) || rate <= 0) return rate;
-  return Math.ceil(Number((rate / 5).toFixed(8))) * 5;
+  return Number((rate + 1).toFixed(8));
 }
 /** A chalan line as the buyer pays it (দাগ / খতিয়ান): weight × পাইকারের দর. */
 export function buyerLineAmount(row: Pick<ChalanItem, "kg" | "fraction" | "rate">) {
